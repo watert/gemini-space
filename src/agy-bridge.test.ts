@@ -116,6 +116,7 @@ test(
         warnToolCallsPerSession: 0,
         sessionIdleTtlMs: 600_000,
         exposedTools: ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+        toolHints: "standard",
       },
       skills: {
         enabled: true,
@@ -228,7 +229,15 @@ test(
     );
     for (const tool of tools) {
       assert.equal("$schema" in tool.inputSchema, false, `${tool.name} schema clean`);
+      // 每个工具都必须带注解台账里的条目, 漏登记会让客户端失去风险分级依据
+      assert.ok(tool.annotations, `${tool.name} has annotations`);
     }
+    // 纯读工具与执行类工具的注解必须分属两极
+    assert.equal(tools.find((tl) => tl.name === "read_file")!.annotations!.readOnlyHint, true);
+    assert.equal(tools.find((tl) => tl.name === "user_rules")!.annotations!.readOnlyHint, true);
+    const runAnn = tools.find((tl) => tl.name === "run_command")!.annotations!;
+    assert.equal(runAnn.readOnlyHint, false);
+    assert.equal(runAnn.openWorldHint, true);
     const readTool = tools.find((tool) => tool.name === "read_file")!;
     assert.match(readTool.description ?? "", /image/i);
 
@@ -454,6 +463,7 @@ test("deterministic agy 1.5.10 parity contracts: validation, read_file paginatio
       warnToolCallsPerSession: 0,
       sessionIdleTtlMs: 600_000,
       exposedTools: ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+      toolHints: "standard",
     },
     {
       level: "error",
@@ -672,6 +682,7 @@ test("warnToolCallsPerSession 只软提醒不拦截: 长会话可以一直跑下
       warnToolCallsPerSession: 3,
       sessionIdleTtlMs: 600_000,
       exposedTools: ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+      toolHints: "standard",
     },
     {
       level: "error",

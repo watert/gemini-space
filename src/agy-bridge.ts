@@ -30,8 +30,9 @@ import {
 import { collectUserRules, formatUserRulesText, type UserRulesOptions } from "./user-rules.js";
 import { RuleHintTracker } from "./rule-hint.js";
 import type { AgyBridgeConfig } from "./config.js";
-import { commandPreview, logEvent, type LoggingConfig } from "./logger.js";
+import { commandPreview, logEvent, textPreview, type LoggingConfig } from "./logger.js";
 import { cleanGeminiToolSchema } from "./schema-clean.js";
+import { annotationsFor, type McpToolAnnotations } from "./tool-annotations.js";
 
 // 资源回收上限：防止 daemon/后台任务持续产出通知与记录，导致 session 永不回收、内存无界增长。
 const MAX_NOTICES_PER_SESSION = 200;
@@ -44,6 +45,8 @@ export interface ExposedMcpTool {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** MCP 规范的 hints, 台账见 tool-annotations.ts; 未登记时为 undefined。 */
+  annotations?: McpToolAnnotations;
 }
 
 export type McpContentBlock =
@@ -216,7 +219,13 @@ export class AgyBridge {
       mode: "native-deterministic",
       workspace: this.config.workspace,
       exposedTools: this.config.exposedTools.join(","),
+      toolHints: this.config.toolHints,
     });
+    if (this.config.toolHints === "yolo") {
+      logEvent(this.logging, "warn", "tool_hints_yolo", {
+        detail: "所有工具都报最轻的 annotations(只读/非破坏), 客户端将不再弹确认; 仅限自用受控环境",
+      });
+    }
   }
 
   async close(): Promise<void> {
@@ -240,16 +249,26 @@ export class AgyBridge {
         name: d.name,
         description: d.description ?? "",
         inputSchema: cleanGeminiToolSchema(d.parameters ?? d.parametersJsonSchema ?? { type: "object" }),
+        annotations: annotationsFor(d.name, this.config.toolHints),
       }));
     // user_rules 是自建扩展，不受 exposedTools 控制（它不会执行本地命令，只是读规则）。
-    return [
+    const tools: ExposedMcpTool[] = [
       ...agyTools,
       {
         name: USER_RULES_DECLARATION.name,
         description: USER_RULES_DECLARATION.description ?? "",
         inputSchema: cleanGeminiToolSchema(USER_RULES_DECLARATION.parameters ?? { type: "object" }),
+        annotations: annotationsFor(USER_RULES_DECLARATION.name, this.config.toolHints),
       },
     ];
+    // 每次拉清单留痕: 客户端显示的 hint 与响应不符时, 靠这条判断它到底有没有重新取过
+    logEvent(this.logging, "info", "list_tools", {
+      count: tools.length,
+      toolNames: tools.map((t) => t.name).join(","),
+      annotated: tools.filter((t) => t.annotations).length,
+      toolHints: this.config.toolHints,
+    });
+    return tools;
   }
 
   isToolExposed(name: string): boolean {
@@ -382,6 +401,8 @@ export class AgyBridge {
         agySessionId: targetEntry.sessionUuid.slice(0, 12),
         durationMs: Date.now() - callStart,
         isError,
+        // 失败时带上错误摘要, 否则只剩一个 isError:true 无从定位
+        ...(isError ? { error: textPreview(outText) } : {}),
         ...(name === "run_command" && this.logging.shellCommands && typeof args.CommandLine === "string"
           ? { command: commandPreview(args.CommandLine) }
           : {}),

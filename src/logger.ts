@@ -78,10 +78,15 @@ export function requestPath(req: Request): string {
   return req.path || req.url.split("?")[0] || req.url;
 }
 
-export function commandPreview(command: string): string {
-  const normalized = command.replace(/\s+/g, " ").trim();
+/** 压成一行并截断, 用于命令 / 工具错误这类只需预览的日志字段 */
+export function textPreview(text: string, max = 200): string {
+  const normalized = text.replace(/\s+/g, " ").trim();
 
-  return normalized.length > 120 ? `${normalized.slice(0, 117)}...` : normalized;
+  return normalized.length > max ? `${normalized.slice(0, max - 3)}...` : normalized;
+}
+
+export function commandPreview(command: string): string {
+  return textPreview(command, 120);
 }
 
 function firstHeaderValue(value: string | undefined): string | undefined {

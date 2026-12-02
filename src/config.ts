@@ -4,6 +4,7 @@ import { join, resolve } from "node:path";
 import type { LoggingConfig } from "./logger.js";
 import type { OAuthConfig } from "./oauth-provider.js";
 import { expandHomePath } from "./path-utils.js";
+import { TOOL_HINT_MODES, type ToolHintMode } from "./tool-annotations.js";
 import { loadDevspaceFiles } from "./user-config.js";
 
 export interface AgyBridgeConfig {
@@ -17,6 +18,8 @@ export interface AgyBridgeConfig {
   warnToolCallsPerSession: number;
   sessionIdleTtlMs: number;
   exposedTools: string[];
+  /** MCP tool annotations 档位, 见 tool-annotations.ts; yolo = 全部报最轻一档 */
+  toolHints: ToolHintMode;
 }
 
 export interface ServerConfig {
@@ -41,6 +44,56 @@ export function resolveDefaultAgyBin(env: NodeJS.ProcessEnv = process.env): stri
     return resolve(expandHomePath(env.DEVSPACE_AGY_BIN));
   }
   return join(homedir(), ".local", "bin", "agy");
+}
+
+/** env 取值: yolo/1/true/lite 与 standard/default/0/false; 无法识别时返回 undefined 交给配置文件 */
+function parseToolHints(raw: string | undefined): ToolHintMode | undefined {
+  const value = raw?.trim().toLowerCase();
+  if (!value) return undefined;
+  if (["yolo", "1", "true", "lite", "minimal"].includes(value)) return "yolo";
+  if (["standard", "default", "0", "false"].includes(value)) return "standard";
+  return undefined;
+}
+
+/**
+ * 解析 hint 相关 CLI 开关, 供 stdio 入口与 `serve` 共用。
+ * 优先级: CLI 开关 > DEVSPACE_TOOL_HINTS > 配置文件。
+ * 不认识的参数不静默丢弃 —— 客户端表单是一整行字符串, 打错字必须能看见。
+ */
+export function parseToolHintArgs(argv: readonly string[]): {
+  hints?: ToolHintMode;
+  errors: string[];
+  help: boolean;
+} {
+  const errors: string[] = [];
+  let hints: ToolHintMode | undefined;
+  let help = false;
+  for (const arg of argv) {
+    if (arg === "--help" || arg === "-h") {
+      help = true;
+      continue;
+    }
+    if (arg === "--yolo") {
+      hints = "yolo";
+      continue;
+    }
+    if (arg === "--no-yolo") {
+      hints = "standard";
+      continue;
+    }
+    const match = /^--tool-hints(?:=(.*))?$/.exec(arg);
+    if (!match) {
+      errors.push(`unknown argument: ${arg}`);
+      continue;
+    }
+    const value = (match[1] ?? "").trim().toLowerCase();
+    if ((TOOL_HINT_MODES as readonly string[]).includes(value)) {
+      hints = value as ToolHintMode;
+    } else {
+      errors.push(`invalid --tool-hints value: ${value || "(empty)"}; expected ${TOOL_HINT_MODES.join("|")}`);
+    }
+  }
+  return { hints, errors, help };
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
@@ -107,6 +160,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       exposedTools: env.DEVSPACE_AGY_TOOLS
         ? env.DEVSPACE_AGY_TOOLS.split(",").map((s) => s.trim()).filter(Boolean)
         : stored.agy.exposedTools,
+      toolHints: parseToolHints(env.DEVSPACE_TOOL_HINTS) ?? stored.agy.toolHints,
     },
     skills: {
       enabled: stored.skills.enabled,

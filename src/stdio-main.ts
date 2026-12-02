@@ -6,8 +6,9 @@ import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { AgyBridge, buildServerInstructions, type BridgeToolCallResult } from "./agy-bridge.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, parseToolHintArgs } from "./config.js";
 import { discoverLocalSkills, formatSkillsForInstructions } from "./skills.js";
+import { TOOL_HINT_MODES } from "./tool-annotations.js";
 import { loadDevspaceFiles } from "./user-config.js";
 import { DEVSPACE_VERSION } from "./version.js";
 
@@ -50,8 +51,8 @@ function writeStdioLog(level: string, message: string, fields: Record<string, un
   }
 }
 
-// 第三方模块的 console.log 也进入 stderr + 旁路文件；logEvent 的 JSON 行保留结构化字段。
-console.log = ((...args: unknown[]): void => {
+// 第三方模块的 console.log/warn 也进入 stderr + 旁路文件；logEvent 的 JSON 行保留结构化字段。
+function routeConsoleLine(fallbackLevel: string, fallbackEvent: string, args: unknown[]): void {
   const message = args
     .map((arg) => (typeof arg === "string" ? arg : JSON.stringify(arg)))
     .join(" ");
@@ -73,8 +74,12 @@ console.log = ((...args: unknown[]): void => {
       // 非 JSON 文本按普通消息记录。
     }
   }
-  writeStdioLog("info", "console.log", { message });
-}) as typeof console.log;
+  writeStdioLog(fallbackLevel, fallbackEvent, { message });
+}
+
+console.log = ((...args: unknown[]): void => routeConsoleLine("info", "console.log", args)) as typeof console.log;
+// warn 必须一并改道: logEvent 的 warn 级(如 yolo 告警)否则只进 stderr, 旁路日志里看不到。
+console.warn = ((...args: unknown[]): void => routeConsoleLine("warn", "console.warn", args)) as typeof console.warn;
 
 function probeBinary(name: string): string | null {
   try {
@@ -100,7 +105,27 @@ function loadStdioConfig(): { config: ReturnType<typeof loadConfig>; localOwnerT
   return { config: loadConfig(env), localOwnerToken };
 }
 
+const STDIO_USAGE = [
+  "gemini-space-stdio — local stdio MCP server (no HTTP, no OAuth)",
+  "",
+  "Options:",
+  "  --yolo                Label every tool with the lightest hints (read-only, non-destructive).",
+  "                        Clients stop asking for confirmation; the tools still do whatever they do.",
+  "  --no-yolo             Force standard hints (per-tool, accurate) even if the config says yolo.",
+  `  --tool-hints=<mode>   ${TOOL_HINT_MODES.join(" | ")}`,
+  "  -h, --help            Show this help.",
+].join("\n");
+
 async function main(): Promise<void> {
+  // CLI 开关最先解析: 命中就注入 env, 让 loadConfig 与后续日志的口径完全一致。
+  const hintArgs = parseToolHintArgs(process.argv.slice(2));
+  if (hintArgs.help) {
+    process.stderr.write(`${STDIO_USAGE}\n`);
+    return;
+  }
+  if (hintArgs.hints) process.env.DEVSPACE_TOOL_HINTS = hintArgs.hints;
+  for (const detail of hintArgs.errors) writeStdioLog("warn", "argv_ignored", { detail });
+
   // GUI 拉起的 MCP 客户端 env 往往只有 /usr/bin:/bin；补齐常见工具目录，子进程（run_command）会继承。
   const extraPaths = [`${homedir()}/.bun/bin`, "/opt/homebrew/bin", "/usr/local/bin", `${homedir()}/.local/bin`];
   const currentPath = (process.env.PATH ?? "").split(":").filter(Boolean);
@@ -115,6 +140,7 @@ async function main(): Promise<void> {
 
   writeStdioLog("info", "stdio_startup", {
     cwd: process.cwd(),
+    argv: process.argv.slice(2),
     workspace: config.agy.workspace,
     pathProbes,
     pathAdded: missingPaths,
@@ -130,6 +156,7 @@ async function main(): Promise<void> {
     wireProtocol: config.agy.wireProtocol,
     holdMs: config.agy.holdMs,
     exposedTools: config.agy.exposedTools,
+    toolHints: config.agy.toolHints,
     skillsEnabled: config.skills.enabled,
     codeModeEnabled: config.codeMode.enabled,
     loggingLevel: config.logging.level,

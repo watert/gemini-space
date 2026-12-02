@@ -1,5 +1,7 @@
 import * as z from "zod/v4";
 
+import { TOOL_HINT_MODES } from "./tool-annotations.js";
+
 export const DEVSPACE_CONFIG_VERSION = 1 as const;
 
 export const DEVSPACE_CONFIG_SCHEMA_URL =
@@ -38,6 +40,8 @@ const agyConfigSchema = z.object({
   warnToolCallsPerSession: z.number().int().min(0).max(100_000).default(200),
   sessionIdleTtlMs: z.number().int().min(60_000).max(24 * 60 * 60_000).default(30 * 60_000),
   exposedTools: z.array(z.string().trim().min(1)).min(1).default([...DEFAULT_AGY_EXPOSED_TOOLS]),
+  // hint 档位: standard 按真实能力标; yolo 一律报最轻一档(只读/非破坏), 让客户端不再弹确认
+  toolHints: z.enum(TOOL_HINT_MODES).default("standard"),
 }).passthrough().prefault({});
 
 const skillsConfigSchema = z.object({

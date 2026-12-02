@@ -5,7 +5,7 @@ import { createRequire } from "node:module";
 import { satisfies } from "semver";
 import { AgyBridge } from "./agy-bridge.js";
 import { codeModeToolDefinitions } from "./code-mode.js";
-import { loadConfig } from "./config.js";
+import { loadConfig, parseToolHintArgs } from "./config.js";
 import { openDatabase } from "./db/client.js";
 import { createServer } from "./server.js";
 import { shutdownHttpServer } from "./server-shutdown.js";
@@ -41,9 +41,14 @@ async function main(argv: string[]): Promise<void> {
   const command = normalizeCommand(rawCommand);
 
   switch (command) {
-    case "serve":
+    case "serve": {
+      // serve 与 stdio 共用同一套 hint 开关; 不认识的参数不静默吞掉
+      const hintArgs = parseToolHintArgs(args);
+      for (const detail of hintArgs.errors) console.error(`warn: ${detail}`);
+      if (hintArgs.hints) process.env.DEVSPACE_TOOL_HINTS = hintArgs.hints;
       await runServe();
       return;
+    }
     case "init":
       runInit(args);
       return;
@@ -202,7 +207,7 @@ function printHelp(): void {
       "devspace — Gemini Web AGY MCP Bridge",
       "",
       "Commands:",
-      "  devspace serve              Start the OAuth + AGY MCP bridge server",
+      "  devspace serve [--yolo]        Start the OAuth + AGY MCP bridge server",
       "  devspace doctor             Verify config, OAuth SQLite state, and live agy bridge tools",
       "  devspace init [--public-url <url>]  Initialize config.jsonc and owner password",
       "  devspace config [show | set <key> <value>]",

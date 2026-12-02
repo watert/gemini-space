@@ -140,6 +140,7 @@ test("AgyBridge isolates rule hints per session and suppresses hint after user_r
       sessionIdleTtlMs: 60_000,
       warnToolCallsPerSession: 0,
       exposedTools: ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+      toolHints: "standard",
     },
     {
       level: "error",

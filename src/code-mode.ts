@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import vm from "node:vm";
 import type { AgyBridge, BridgeToolCallResult, ExposedMcpTool } from "./agy-bridge.js";
 import { cleanGeminiToolSchema } from "./schema-clean.js";
+import { annotationsFor, type ToolHintMode } from "./tool-annotations.js";
 
 const MAX_RUNNING_EXECUTIONS = 6;
 const MAX_SCRIPT_MS = 5 * 60_000;
@@ -46,9 +47,9 @@ export const CODE_MODE_TOOL_NAMES = [
   "cancel_execution",
 ] as const;
 
-export function codeModeToolDefinitions(holdMs: number): ExposedMcpTool[] {
+export function codeModeToolDefinitions(holdMs: number, toolHints: ToolHintMode = "standard"): ExposedMcpTool[] {
   const holdSec = Math.round(holdMs / 1000);
-  return [
+  const definitions: ExposedMcpTool[] = [
     {
       name: "execute",
       description: [
@@ -108,6 +109,8 @@ export function codeModeToolDefinitions(holdMs: number): ExposedMcpTool[] {
       }),
     },
   ];
+  // 注解统一从台账取, 避免与 agy 工具那张表漂移
+  return definitions.map((d) => ({ ...d, annotations: annotationsFor(d.name, toolHints) }));
 }
 
 export class CodeModeManager {

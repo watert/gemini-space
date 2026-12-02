@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { AddressInfo } from "node:net";
 import test from "node:test";
 import express from "express";
-import { requestIp, type TrustProxyMode } from "./logger.js";
+import { commandPreview, requestIp, textPreview, type TrustProxyMode } from "./logger.js";
 
 async function observedIps(trustProxy: TrustProxyMode): Promise<{ reqIp: string; logged: string }> {
   const app = express();
@@ -44,4 +44,10 @@ test("loopback trust proxy uses the hop appended by the local proxy", async () =
 
 test("full trust proxy accepts client-supplied forwarding headers", async () => {
   assert.deepEqual(await observedIps(true), { reqIp: "198.51.100.66", logged: "192.0.2.99" });
+});
+
+test("textPreview collapses whitespace and truncates", () => {
+  assert.equal(textPreview("  a\n\n b\tc  "), "a b c");
+  assert.equal(textPreview("x".repeat(300)), `${"x".repeat(197)}...`);
+  assert.equal(commandPreview("a".repeat(200)).length, 120);
 });
