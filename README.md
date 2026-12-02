@@ -32,9 +32,10 @@ Most local coding MCP servers (`Desktop Commander`, `DevSpace`, `Filesystem MCP`
   - `edit_file`: EOL-normalized (`LF` / `CRLF` / mixed) exact replacement across occurrences with LCS `(+A/-R lines)` diff summaries and per-file write locks.
   - `run_command`: Real `80×24` PTY execution (`zsh -c`), inheriting your real `HOME` (`~/.ssh`, `~/.gitconfig`), ANSI stripping, and 10 KiB head/tail truncation with full output saved on disk.
   - `manage_task`: `list`, `status`, `send_input` (interactive PTY stdin), and orphan-free process-group + descendant `SIGKILL` (`kill`).
-- **45-Second Smart Hold (Bridging Gemini's 60s Ceiling)**
-  - Non-daemon `run_command` calls automatically hold on the server for up to **45s**—commands under 45s finish in **one round trip**.
-  - Commands exceeding 45s return a `TaskId`; each `manage_task(Action: "status")` call holds up to another **45s** until completion, preserving the real exit code and output.
+- **Server-Side Smart Hold (12s by Default, No Polling)**
+  - Non-daemon `run_command` calls automatically hold on the server for up to `agy.holdMs` (**12s** by default)—commands finishing in that window return in **one round trip** with full output and the real exit code.
+  - Commands that outlast it return a `TaskId`; each `manage_task(Action: "status")` call then holds up to another `agy.holdMs` until completion, preserving the real exit code and output.
+  - The 12s default is deliberately conservative: clients cut a single MCP call off at roughly **20s** in practice, so 12s leaves ~40% headroom instead of shaving the edge. Raise `agy.holdMs` (max **58000**) only as far as your client's timeout allows.
 - **Built for Gemini Task Multi-Subagent Concurrency**
   - Issues soft `Mcp-Session-Id` headers on `initialize` (`1 Gemini Subagent ↔ 1 isolated task/notice queue`), executes commands across subagents truly in parallel, and never `404`s stale sessions across local server restarts.
 - **Code Mode (`execute` / `poll_execution` / `cancel_execution`)**
@@ -62,7 +63,7 @@ flowchart LR
   subgraph Gemini Space (Local Mac / Linux)
     Auth["OAuth 2.1 + 300s Refresh Grace\n+ Gemini Schema Sanitizer"]
     Router["Soft Session Router\n(S1 / S2 Isolated Queues)"]
-    Engine["Deterministic AGY Engine\n(80x24 PTY · 45s Hold · Multimodal FS)"]
+    Engine["Deterministic AGY Engine\n(80x24 PTY · 12s Hold · Multimodal FS)"]
     CM["Code Mode VM\n(execute / poll / cancel)"]
     Web["/web/ Activity UI"]
   end
@@ -195,7 +196,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
   },
   "agy": {
     "workspace": "~",
-    "holdMs": 45000,
+    "holdMs": 12000,
     "exposedTools": ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
     "toolHints": "standard"
   },
@@ -271,6 +272,13 @@ gemini-space doctor                       # Verify config, OAuth DB, discovered 
 gemini-space init --public-url <https>    # Initialize config.jsonc and Owner Password
 gemini-space config show                  # Print resolved configuration
 gemini-space config set codeMode.enabled false
+```
+
+Local stdio entry point:
+
+```bash
+gemini-space-stdio                      # spawned directly by clients like the desktop app — no HTTP, no OAuth
+gemini-space-stdio --yolo               # same, but with every tool collapsed to the lightest approval hint
 ```
 
 ### Calling tools straight from a shell

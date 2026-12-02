@@ -32,9 +32,10 @@
   - `edit_file`：自动兼容 `LF` / `CRLF` / 混合换行匹配与全量替换，返回精确的行级 LCS `(+A/-R lines)` 统计，内置同路径写锁防止多子代理并发写坏同一文件。
   - `run_command`：真实 `80×24` PTY 终端执行（`zsh -c`），完整继承本机真实 `HOME`（`~/.ssh`、`~/.gitconfig` 全可用），自动剥离 ANSI 控制序列，超 10 KiB 头尾截断并将完整输出落盘备查。
   - `manage_task`：支持 `list`、`status`、`send_input`（交互式向 PTY 写入输入）以及无孤儿残留的进程组+子孙树递归 `SIGKILL`（`kill`）。
-- **45 秒服务端智能等待（无缝跨越网页端 60s 超时红线）**
-  - 非守护命令在服务端自动同步等待最多 **45 秒**：45 秒内跑完的测试/构建**一次调用直接返回完整输出与退出码**；
-  - 超过 45 秒的长耗时命令返回后台 `TaskId`，后续每次调用 `manage_task(Action: "status")` 服务端同样最多 hold **45 秒**接力等待，直至拿到最终退出码和输出。
+- **服务端智能等待（默认 12 秒，不用轮询）**
+  - 非守护命令在服务端自动同步等到最多 `agy.holdMs`（默认 **12 秒**）：这个窗口内跑完的测试/构建**一次调用直接返回完整输出与退出码**，不用再补一条 `status`；
+  - 超过这个窗口的长耗时命令返回后台 `TaskId`，后续每次调用 `manage_task(Action: "status")` 服务端同样最多 hold `agy.holdMs` 接力等待，直至拿到最终退出码和输出。
+  - 默认值取 12 秒是刻意留余量：客户端单次 MCP 调用实测大约 **20 秒**就会掐断，12 秒给它留出约 40% 的缓冲，而不是贴着红线赌。需要等更久就把 `agy.holdMs` 往上调（上限 **58000**），以客户端自身的超时为准。
 - **专为 Gemini Task 多 Subagent 并发设计**
   - `initialize` 握手签发软会话头 `Mcp-Session-Id`（**1 个 Gemini Subagent ↔ 1 个独立后台任务与通知队列**），跨子代理真并行执行互不阻塞；且本地服务重启后收到旧会话头会自动平滑接管，绝不报 `404 Session not found`。
 - **Code Mode 批处理引擎（`execute` / `poll_execution` / `cancel_execution`）**
@@ -45,6 +46,32 @@
   - 启动时自动扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`、`~/.devspace/skills` 下的 `SKILL.md`，拼入 MCP `instructions`（Google 文档确认会直接注入 Gemini 的 System Prompt），模型按需直接 `read_file` 读取。
 - **自托管 OAuth 2.1 + `/web/` 审计面板**
   - 主人密码（Owner Password）单用户授权页、SQLite 哈希令牌持久化、**300 秒 Refresh Token 轮换宽限期**（彻底杜绝多子代理并发刷新 401）、内置 Gemini Schema 清洗器（无需外挂代理），以及零前端构建的 `/web/` 实时会话调用审计面板。
+
+---
+
+## 架构
+
+```mermaid
+flowchart LR
+  subgraph Gemini Web / Gemini Task
+    SA1["主 Agent / 子代理 A\n(Mcp-Session-Id: S1)"]
+    SA2["子代理 B\n(Mcp-Session-Id: S2)"]
+  end
+
+  Tunnel["HTTPS 隧道\n(Tailscale Funnel / Cloudflare)"]
+
+  subgraph Gemini Space（本机 Mac / Linux）
+    Auth["OAuth 2.1 + 300s Refresh 宽限\n+ Gemini Schema 清洗器"]
+    Router["软会话路由\n(S1 / S2 独立队列)"]
+    Engine["确定性 AGY 引擎\n(80x24 PTY · 12s Hold · 多模态文件)"]
+    CM["Code Mode VM\n(execute / poll / cancel)"]
+    Web["/web/ 审计 UI"]
+  end
+
+  SA1 & SA2 -- "HTTPS POST /mcp" --> Tunnel --> Auth --> Router
+  Router --> Engine & CM
+  Router -. "SQLite 审计" .-> Web
+```
 
 ---
 
@@ -121,6 +148,84 @@ node /绝对路径/gemini-space/bin/gemini-space-stdio.js
 
 如果你想让网页版 Gemini 在遇到大型架构改动或跨模型交叉 Review 时，顺手调度本机的 **Claude Code / Codex / Grok / DeepSeek** 线程并在桌面 GUI 中实时查看：
 - 直接开启 [T3 Code](https://github.com/pingdotgg/t3code) 官方原生的 `t3 up --connect`，把 `<你的环境>.t3.codes/mcp` 作为第二个独立 Connector 挂进 Gemini 即可（`t3.codes` 独立域名与本服务完全解耦，零冲突）。
+
+---
+
+## 以后台服务常驻运行（macOS `launchd`）
+
+创建 `~/Library/LaunchAgents/dev.gemini-space.server.plist`：
+
+```xml
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>Label</key><string>dev.gemini-space.server</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/opt/homebrew/bin/node</string>
+    <string>--import</string>
+    <string>/ABSOLUTE/PATH/TO/gemini-space/bin/silence-sqlite-warning.js</string>
+    <string>/ABSOLUTE/PATH/TO/gemini-space/dist/cli.js</string>
+    <string>serve</string>
+  </array>
+  <key>WorkingDirectory</key><string>/ABSOLUTE/PATH/TO/gemini-space</string>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>PATH</key><string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
+    <key>HOME</key><string>/Users/YOUR_USERNAME</string>
+  </dict>
+  <key>RunAtLoad</key><true/>
+  <key>KeepAlive</key><true/>
+  <key>StandardOutPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.err.log</string>
+</dict>
+</plist>
+```
+
+加载它：
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.plist
+```
+
+---
+
+## 配置（`~/.devspace/config.jsonc`）
+
+```jsonc
+{
+  "configVersion": 1,
+  "server": {
+    "host": "127.0.0.1",
+    "port": 7676,
+    "publicBaseUrl": "https://你的机器名.你的tailnet.ts.net"
+  },
+  "agy": {
+    "workspace": "~",
+    "holdMs": 12000,
+    "exposedTools": ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+    "toolHints": "standard"
+  },
+  "codeMode": {
+    "enabled": true
+  },
+  "skills": {
+    "enabled": true,
+    "paths": []
+  },
+  "ui": {
+    "enabled": true
+  },
+  "activity": {
+    "enabled": true,
+    "maxCalls": 500
+  },
+  "oauth": {
+    "refreshTokenGraceSeconds": 300
+  }
+}
+```
 
 ---
 
