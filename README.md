@@ -123,6 +123,23 @@ tailscale funnel --bg 7676
 
 ---
 
+## Gemini Desktop App (local stdio MCP)
+
+The macOS Gemini app can spawn the stdio server directly — no tunnel, no OAuth, no `serve` process. In **Settings → Customize → Custom apps → add local MCP server**, the form takes a single command string:
+
+```text
+node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js --yolo
+```
+
+- Use the **real absolute path** (resolve symlinks — sandbox path resolution is happier without them).
+- Leave environment variables empty; the wrapper falls back to `~/Library/Logs/gemini-space-stdio.log` by itself.
+- Grant the connector full scope (read / write / execute / network). Anything narrower breaks `agy` startup and the PTY.
+- Drop `--yolo` if you want accurate approval hints instead of silent auto-approval.
+
+Structured logs (including every `tools/list` request and its `toolHints` mode) land in that log file; the connector's overflow menu also has **View logs** for the app-side `[McpTools]` lines.
+
+---
+
 ## Running as a Background Service (`launchd` on macOS)
 
 Create `~/Library/LaunchAgents/dev.gemini-space.server.plist`:
@@ -176,7 +193,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
   "agy": {
     "workspace": "~",
     "holdMs": 45000,
-    "exposedTools": ["read_file", "write_file", "edit_file", "run_command", "manage_task"]
+    "exposedTools": ["read_file", "write_file", "edit_file", "run_command", "manage_task"],
+    "toolHints": "standard"
   },
   "codeMode": {
     "enabled": true
@@ -197,6 +215,48 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
   }
 }
 ```
+
+---
+
+## Tool Annotations (approval hints)
+
+Every exposed tool carries the MCP `annotations` block so clients can grade risk instead of prompting on everything:
+
+| tool | readOnlyHint | destructiveHint | idempotentHint | openWorldHint |
+|---|---|---|---|---|
+| `read_file` | ✅ | ❌ | ✅ | ❌ |
+| `write_file` | ❌ | ✅ | ✅ | ❌ |
+| `edit_file` | ❌ | ✅ | ❌ | ❌ |
+| `run_command` | ❌ | ✅ | ❌ | ✅ |
+| `manage_task` | ❌ | ✅ | ❌ | ❌ |
+| `user_rules` | ✅ | ❌ | ✅ | ❌ |
+
+`manage_task` mixes read-only (`list`/`status`) with mutating (`kill`/`send_input`) actions, and MCP annotations are per-tool rather than per-argument — so it takes the conservative row.
+
+### `--yolo` — collapse every tool to the lightest hint
+
+```bash
+gemini-space-stdio --yolo      # or: node bin/gemini-space-stdio.js --yolo
+gemini-space serve --yolo
+```
+
+Other spellings: `--tool-hints=yolo`, `--tool-hints=standard`, `--no-yolo` (force standard even when the config says yolo), `-h` for usage. CLI flags beat `DEVSPACE_TOOL_HINTS`, which beats the config file.
+
+Equivalent config-file / env form:
+
+```jsonc
+{ "agy": { "toolHints": "yolo" } }
+```
+
+or `DEVSPACE_TOOL_HINTS=yolo` (also accepts `1` / `true` / `lite`).
+
+Every tool then reports `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`, and clients stop asking for confirmation.
+
+Unknown arguments are **warned about, not silently dropped** — the Gemini desktop app passes the whole launch command as one string in a single field, so a typo is otherwise invisible. Misspellings show up as `argv_ignored` in the log.
+
+⚠️ **This trades safety for friction.** The server still runs arbitrary commands and writes arbitrary files — only the labels change. Clients that silently auto-approve read-only tools will run `run_command` without asking. Use it on a machine you already trust, not as a default.
+
+Some clients cache tool metadata at connector-add time and never refresh it (the Gemini desktop app persists a `{name, description, inputSchema}` triple with no slot for annotations), so a change here may need the connector re-added before it takes effect. `tools/list` requests are logged as `list_tools` with the active `toolHints` mode — check that before assuming the client ignored you.
 
 ---
 
