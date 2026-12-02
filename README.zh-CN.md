@@ -97,10 +97,72 @@ tailscale funnel --bg 7676
 
 ---
 
+## Gemini 桌面 App（本地 stdio MCP）
+
+前置条件：先跑一遍 `pnpm install && pnpm build`。`bin/` 下的入口脚本加载的是 `dist/`，刚 clone 下来还没构建的话，app 启动时会因为找不到文件直接失败。
+
+macOS 版 Gemini App 可以直接拉起 stdio 服务：不用隧道、不用 OAuth、也不用常驻 `serve` 进程。在 **Settings → Customize → Custom apps → add local MCP server** 里，表单只接受一条命令字符串：
+
+```text
+node /绝对路径/gemini-space/bin/gemini-space-stdio.js
+```
+
+- 用**真实绝对路径**（先把软链接解开）——沙箱做路径解析时，没有软链接麻烦更少。
+- 环境变量留空即可，wrapper 会自己兜底写到 `~/Library/Logs/gemini-space-stdio.log`。
+- 给这个 connector 授予完整 scope（读 / 写 / 执行 / 网络）。只要收窄，`agy` 起不来，PTY 也会挂。
+
+结构化日志（包括每一次 `tools/list` 请求和当次生效的 `toolHints` 档位）都写在这个日志文件里；connector 的溢出菜单里还有一个 **View logs**，可以看 app 侧的 `[McpTools]` 行。
+
+可选 / 进阶：命令行追加 `--yolo` 会把所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。开启前先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事。
+
+---
+
 ## 与 T3 Code 搭配使用（多模型异构协作）
 
 如果你想让网页版 Gemini 在遇到大型架构改动或跨模型交叉 Review 时，顺手调度本机的 **Claude Code / Codex / Grok / DeepSeek** 线程并在桌面 GUI 中实时查看：
 - 直接开启 [T3 Code](https://github.com/pingdotgg/t3code) 官方原生的 `t3 up --connect`，把 `<你的环境>.t3.codes/mcp` 作为第二个独立 Connector 挂进 Gemini 即可（`t3.codes` 独立域名与本服务完全解耦，零冲突）。
+
+---
+
+## 工具注解（approval hints）
+
+每个暴露出去的工具都带 MCP `annotations` 块，客户端可以据此分级判断风险，不必对每一次调用都弹确认：
+
+| 工具 | readOnlyHint | destructiveHint | idempotentHint | openWorldHint |
+|---|---|---|---|---|
+| `read_file` | ✅ | ❌ | ✅ | ❌ |
+| `write_file` | ❌ | ✅ | ✅ | ❌ |
+| `edit_file` | ❌ | ✅ | ❌ | ❌ |
+| `run_command` | ❌ | ✅ | ❌ | ✅ |
+| `manage_task` | ❌ | ✅ | ❌ | ❌ |
+| `user_rules` | ✅ | ❌ | ✅ | ❌ |
+
+`manage_task` 里既有只读动作（`list`/`status`），也有会改状态的动作（`kill`/`send_input`），而 MCP 注解是**按工具**给的、没法按参数区分，所以它只能取保守那一档。
+
+### `--yolo`：把所有工具压到最轻一档
+
+```bash
+gemini-space-stdio --yolo      # 或：node bin/gemini-space-stdio.js --yolo
+gemini-space serve --yolo
+```
+
+其它写法：`--tool-hints=yolo`、`--tool-hints=standard`、`--no-yolo`（配置里写了 yolo 也能强制回到标准档）、`-h` 看用法。优先级是命令行参数 > `DEVSPACE_TOOL_HINTS` 环境变量 > 配置文件。
+
+等价的配置 / 环境变量写法：
+
+```jsonc
+{ "agy": { "toolHints": "yolo" } }
+```
+
+或 `DEVSPACE_TOOL_HINTS=yolo`（也接受 `1` / `true` / `lite`）。
+
+开了之后所有工具都会报成 `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`，客户端也就不再问你要确认了。
+
+未知参数会**告警，而不是悄悄丢掉**：桌面 App 是把整条启动命令当一个字符串塞进单个输入框的，拼错了本来很难发现。拼错的参数会以 `argv_ignored` 记进日志。
+
+⚠️ **这是拿安全换省事。** 服务该跑命令还是跑命令、该写文件还是写文件，变的只是标签。那些见到只读工具就静默自动放行的客户端，会直接执行 `run_command` 而不问你。请在你自己本来就信得过的机器上开，别当默认配置。
+
+有些客户端在添加 connector 时就把工具元数据缓存住了、之后不再刷新（Gemini 桌面 App 只存 `{name, description, inputSchema}` 这三件套，根本没有放注解的位置），所以注解改了可能要**把这个 connector 删掉重加**才会生效。`tools/list` 请求会以 `list_tools` 记进日志并带上当次的 `toolHints` 档位，先看日志再判断是不是客户端没理你。
 
 ---
 
@@ -113,6 +175,29 @@ gemini-space init --public-url <https>    # 初始化配置文件与主人密码
 gemini-space config show                  # 查看当前生效配置
 gemini-space config set codeMode.enabled false
 ```
+
+本地标准输入 / 输出（stdio）入口：
+
+```bash
+gemini-space-stdio                      # 给桌面 App 之类的客户端直接拉起，不走 HTTP、不用 OAuth
+gemini-space-stdio --yolo               # 同上，但把所有工具压到最轻审批档
+```
+
+### 在 shell 里直接调工具
+
+`gemini-space-call` 会拉起 stdio 服务、跑一次 MCP 工具、打印结果就退出。不用 Gemini App、不走 HTTP、不开浏览器——拿来验证行为，或者在模型看到的同一套工具面上写脚本都很方便。
+
+```bash
+gemini-space-call tools                                  # 列出暴露的工具
+gemini-space-call read_file '{"Path":"/etc/hosts","StartLine":1,"EndLine":5}'
+gemini-space-call run_command '{"CommandLine":"ls ~/docs | head","toolSummary":"list docs","WaitMsBeforeAsync":5000}'
+gemini-space-call user_rules '{"Path":"~/docs","Query":"naming"}'
+echo '{"CommandLine":"echo hi","toolSummary":"echo","WaitMsBeforeAsync":5000}' | gemini-space-call run_command -
+```
+
+可选项：`--json`（返回原始 MCP 结果）、`--timeout <ms>`、`--workspace <dir>`、`--verbose`（服务端日志打到 stderr，默认静默），以及 `--detach`——最后一个会在调用结束后立刻杀掉服务端进程，让守护态任务活下来，这样再来一次 `gemini-space-call manage_task '{"Action":"list"}'` 就能跨进程看到它。
+
+工具返回 `isError` 时退出码是 `1`，方便写进脚本里串联。
 
 ---
 
