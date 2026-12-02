@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.1.0]
+
+Everything below is work done on top of the upstream fork.
+
+### Added
+
+- **`stdio` entry point (`gemini-space-stdio`)** — the Gemini desktop app can now spawn the server directly. No HTTPS tunnel, no OAuth, no `serve` process: point the app at `node /absolute/path/to/bin/gemini-space-stdio.js` and it talks MCP over stdin/stdout.
+- **`user_rules` tool** — given a directory, walks up to the nearest rule root and reports the `AGENTS.md` / `CLAUDE.md` and local `SKILL.md` files that apply there (optionally filtered by a query). Read-only, and unaffected by `agy.exposedTools` since it never runs local commands.
+- **`gemini-space-call` CLI** — spawns the stdio server, runs a single MCP tool, prints the result, and exits. Lets you exercise the exact tool surface the model sees from a plain shell, and script on top of it (exit code `1` when the tool returns `isError`).
+- **MCP tool annotations ledger** — every exposed tool now carries `readOnlyHint` / `destructiveHint` / `idempotentHint` / `openWorldHint`, so clients can grade risk per tool instead of prompting on everything. `manage_task` deliberately takes the conservative row, because MCP annotations are per-tool while its actions mix reads (`list` / `status`) with mutations (`kill` / `send_input`).
+- **`--yolo` hint mode** — `gemini-space-stdio --yolo` / `gemini-space serve --yolo` collapses every tool to the lightest annotation set (silent auto-approval). Also available as `--tool-hints=yolo|standard`, `--no-yolo`, `DEVSPACE_TOOL_HINTS`, or `agy.toolHints` in the config file. It trades safety for friction — the server still runs arbitrary commands and writes arbitrary files. Unknown CLI arguments are reported as `argv_ignored` in the log rather than silently dropped.
+
+### Changed
+
+- **`agy.holdMs` re-tuned for real client timeouts** — the server-side synchronous wait now defaults to a value that leaves headroom under the client's ~20s per-call ceiling, so short commands still complete in one round trip without the client timing out and retrying.
+- **Log visibility** — the stdio wrapper falls back to its own log file when no environment is configured, structured logs record every `tools/list` request together with the active `toolHints` mode, and the CLI keeps server output silent unless `--verbose` is passed.
+- **`tools` output in `gemini-space-call`** is collapsed to one line per tool.
+
+## [1.0.0]
+
+Initial fork: the upstream OAuth 2.1 SQLite foundation plus the MCP server base, rebuilt around a pure Node.js deterministic Antigravity (`agy`) tool engine.
