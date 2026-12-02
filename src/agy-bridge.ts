@@ -174,7 +174,7 @@ export function buildServerInstructions(
 ): string {
   const holdSeconds = Math.round(holdMs / 1000);
   const parts = [
-    "agy 风格的本地操作。已知工作区路径时,优先用客户端自带的读写执行工具,失败或无权限再改用这里的工具;如果工作区路径带 iCloud 且以 watert/user-docs 结尾,它就是 ~/docs,先调 user_rules 看规则与 skills。",
+    "agy 风格的本地操作。已知工作区路径时,优先用客户端自带的读写执行工具,失败或无权限再改用这里的工具;如果工作区路径带 iCloud 前缀且末级目录是 user-docs,它通常对应 ~/docs,先调 user_rules 看规则与 skills。",
     "These tools run directly on the owner's Mac with full local filesystem and zsh permissions, matching Antigravity (agy) tool semantics.",
     "Always pass absolute file paths to read_file, write_file, and edit_file; no workspace-open step is needed.",
     "Before making changes in an unfamiliar directory, call `user_rules` with its absolute Path: it returns the nearest AGENTS.md / CLAUDE.md rule root and local skills that apply there. Read the listed files with read_file before acting.",

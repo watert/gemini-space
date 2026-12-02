@@ -2,7 +2,7 @@
 
 **[English](./README.md) · [简体中文](./README.zh-CN.md)**
 
-[![CI](https://github.com/cunninghamcard-bit/gemini-space/actions/workflows/ci.yml/badge.svg)](https://github.com/cunninghamcard-bit/gemini-space/actions/workflows/ci.yml)
+[![CI](https://github.com/watert/gemini-space/actions/workflows/ci.yml/badge.svg)](https://github.com/watert/gemini-space/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 22.19](https://img.shields.io/badge/node-%3E%3D22.19-339933.svg)](https://nodejs.org)
 
@@ -84,7 +84,7 @@ flowchart LR
 ### 2. Clone & Build
 
 ```bash
-git clone https://github.com/cunninghamcard-bit/gemini-space.git
+git clone https://github.com/watert/gemini-space.git
 cd gemini-space
 pnpm install
 pnpm build
@@ -125,18 +125,21 @@ tailscale funnel --bg 7676
 
 ## Gemini Desktop App (local stdio MCP)
 
+Prerequisite: run `pnpm install && pnpm build` first — the `bin/` wrappers load `dist/`, so a fresh clone has nothing to spawn.
+
 The macOS Gemini app can spawn the stdio server directly — no tunnel, no OAuth, no `serve` process. In **Settings → Customize → Custom apps → add local MCP server**, the form takes a single command string:
 
 ```text
-node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js --yolo
+node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js
 ```
 
 - Use the **real absolute path** (resolve symlinks — sandbox path resolution is happier without them).
 - Leave environment variables empty; the wrapper falls back to `~/Library/Logs/gemini-space-stdio.log` by itself.
 - Grant the connector full scope (read / write / execute / network). Anything narrower breaks `agy` startup and the PTY.
-- Drop `--yolo` if you want accurate approval hints instead of silent auto-approval.
 
 Structured logs (including every `tools/list` request and its `toolHints` mode) land in that log file; the connector's overflow menu also has **View logs** for the app-side `[McpTools]` lines.
+
+Optional / advanced: appending `--yolo` collapses every tool to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) before turning it on — it trades safety for friction.
 
 ---
 

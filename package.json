@@ -4,7 +4,7 @@
   "description": "Give Google Gemini Web (and Gemini Task subagents) native Antigravity-style local coding tools over MCP.",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/cunninghamcard-bit/gemini-space.git"
+    "url": "git+https://github.com/watert/gemini-space.git"
   },
   "type": "module",
   "main": "dist/server.js",

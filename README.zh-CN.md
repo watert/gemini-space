@@ -2,7 +2,7 @@
 
 **[English](./README.md) · [简体中文](./README.zh-CN.md)**
 
-[![CI](https://github.com/cunninghamcard-bit/gemini-space/actions/workflows/ci.yml/badge.svg)](https://github.com/cunninghamcard-bit/gemini-space/actions/workflows/ci.yml)
+[![CI](https://github.com/watert/gemini-space/actions/workflows/ci.yml/badge.svg)](https://github.com/watert/gemini-space/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](./LICENSE)
 [![Node.js >= 22.19](https://img.shields.io/badge/node-%3E%3D22.19-339933.svg)](https://nodejs.org)
 
@@ -58,7 +58,7 @@
 ### 2. 克隆与构建
 
 ```bash
-git clone https://github.com/cunninghamcard-bit/gemini-space.git
+git clone https://github.com/watert/gemini-space.git
 cd gemini-space
 pnpm install
 pnpm build

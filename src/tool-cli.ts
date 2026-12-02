@@ -5,7 +5,7 @@
  *   gemini-space-call tools
  *   gemini-space-call call run_command '{"CommandLine":"ls -la ~/docs"}'
  *   gemini-space-call run_command '{"CommandLine":"ls"}'      # call 可省略
- *   gemini-space-call user_rules '{"Path":"/Users/waterwu/docs"}'
+ *   gemini-space-call user_rules '{"Path":"~/docs"}'
  *
  * 选项：--json 输出原始 MCP 结果；--timeout <ms> 单次调用超时；--workspace <dir> 覆盖工作目录；
  *      --detach 调用后强杀服务进程，让后台任务存活（用于验证 manage_task 跨进程）；
@@ -23,7 +23,7 @@ const USAGE = `用法:
   gemini-space-call tools
   gemini-space-call read_file '{"Path":"/etc/hosts","StartLine":1,"EndLine":5}'
   gemini-space-call run_command '{"CommandLine":"ls ~/docs | head"}'
-  gemini-space-call user_rules '{"Path":"/Users/waterwu/docs","Query":"naming"}'
+  gemini-space-call user_rules '{"Path":"~/docs","Query":"naming"}'
   echo '{"CommandLine":"echo hi"}' | gemini-space-call run_command -
 `;
 
