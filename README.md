@@ -8,6 +8,16 @@
 
 **Give Google Gemini Web (and its parallel Task subagents) your local machine—speaking the exact Antigravity (`agy`) tool surface Gemini was trained on.**
 
+> [!WARNING]
+> **This fork is meant to run locally over stdio, in `--yolo` mode, with the `user_rules` tool. Read this before anything else.**
+>
+> - **stdio first — local app only.** The path this fork is built and tuned for is `bin/gemini-space-stdio.js` spawned by the **Gemini desktop app**: no HTTPS tunnel, no OAuth, no `serve` process, nothing reachable from the internet. The HTTP `serve` + tunnel + OAuth route inherited from upstream still works, but it is **not recommended** — exposing a full-permission local shell through a public endpoint is a much larger blast radius for no benefit here. See [Gemini Desktop App (local stdio MCP)](#gemini-desktop-app-local-stdio-mcp).
+> - **`--yolo` is how it is normally run.** Every tool's MCP annotations collapse to the lightest set (`readOnlyHint: true`, `destructiveHint: false`, `idempotentHint: true`, `openWorldHint: false`), so the client stops asking for confirmation. See [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint).
+> - **`user_rules` is a fork-only tool.** Given a path, it walks up to the nearest rule root and returns the `AGENTS.md` / `CLAUDE.md` and local `SKILL.md` files that apply there; the first time the model touches a rule root, a one-line hint nudges it to call this tool.
+> - **Known limitation.** In the app's remote-call task mode the local MCP connector may not show up at all, so it cannot be enabled there — existing sessions keep working in practice. See [Known limitation](#known-limitation--the-connector-can-be-invisible-in-remote--task-mode).
+> - **Intent:** single owner, self-hosted, on a machine you already trust. Local stdio keeps the surface off the network, `--yolo` deletes approval friction so Gemini can finish multi-step work in one turn, and `user_rules` stops it from ignoring the conventions already written down for a directory.
+> - **Risk:** annotations are *labels*, not permissions. Under `--yolo` the server still runs arbitrary `zsh` commands and writes arbitrary files with your real `HOME` (`~/.ssh`, `~/.gitconfig`, …) — a client that silently auto-approves "read-only" tools will execute `run_command` without asking. `user_rules` also pulls local rule/skill text into a cloud model's context, and the tool surface includes `execute` (Code Mode) with `fetch`. Keep this on a machine you own, in a local app session — not on shared machines, not behind a tunnel you don't control, not under someone else's account.
+
 ---
 
 ## Why Gemini Space?
@@ -140,7 +150,11 @@ node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js
 
 Structured logs (including every `tools/list` request and its `toolHints` mode) land in that log file; the connector's overflow menu also has **View logs** for the app-side `[McpTools]` lines.
 
-Optional / advanced: appending `--yolo` collapses every tool to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) before turning it on — it trades safety for friction.
+How this fork is normally run: append `--yolo` and every tool collapses to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) first — it trades safety for friction, so keep it to a machine you own in a local app session.
+
+### Known limitation — the connector can be invisible in remote / task mode
+
+In the app's remote-call task mode the local MCP connector may not show up at all, which means there is nothing to enable there. Historical sessions are unaffected in practice: a session that already had the connector attached keeps calling the tools normally. So if the connector seems to have vanished, check an earlier session before assuming the server or the build broke.
 
 ---
 
@@ -258,7 +272,7 @@ Every tool then reports `readOnlyHint: true, destructiveHint: false, idempotentH
 
 Unknown arguments are **warned about, not silently dropped** — the Gemini desktop app passes the whole launch command as one string in a single field, so a typo is otherwise invisible. Misspellings show up as `argv_ignored` in the log.
 
-⚠️ **This trades safety for friction.** The server still runs arbitrary commands and writes arbitrary files — only the labels change. Clients that silently auto-approve read-only tools will run `run_command` without asking. Use it on a machine you already trust, not as a default.
+⚠️ **This trades safety for friction.** The server still runs arbitrary commands and writes arbitrary files — only the labels change. Clients that silently auto-approve read-only tools will run `run_command` without asking. Run it on a machine you already trust, in a local app session — not on shared machines and not behind a public tunnel.
 
 Some clients cache tool metadata at connector-add time and never refresh it (the Gemini desktop app persists a `{name, description, inputSchema}` triple with no slot for annotations), so a change here may need the connector re-added before it takes effect. `tools/list` requests are logged as `list_tools` with the active `toolHints` mode — check that before assuming the client ignored you.
 

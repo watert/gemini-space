@@ -8,6 +8,16 @@
 
 **把你的本地电脑交给网页版 Google Gemini（以及 Gemini Task 多并发子代理）——原生提供 Gemini 训练时最熟悉的 Antigravity (`agy`) 工具集。**
 
+> [!WARNING]
+> **本 fork 的推荐用法是：本地 stdio + `--yolo` 档 + `user_rules` 工具。动手前先读这一段。**
+>
+> - **优先 stdio，只推荐在本地 App 里用。** 这套东西真正调优过的路径是由 **Gemini 桌面 App** 直接拉起 `bin/gemini-space-stdio.js`：不走 HTTPS 隧道、不用 OAuth、不用常驻 `serve` 进程，本机服务对公网完全不可达。从上游继承下来的 HTTP `serve` + 隧道 + OAuth 那条路还能跑，但**不推荐**——把一个全权限的本地 shell 挂到公网端点上，收益为零、爆炸半径却大得多。详见 [Gemini 桌面 App（本地 stdio MCP）](#gemini-桌面-app本地-stdio-mcp)。
+> - **`--yolo` 是这里的常规跑法。** 所有工具的 MCP 注解统一压到最轻一档（`readOnlyHint: true`、`destructiveHint: false`、`idempotentHint: true`、`openWorldHint: false`），客户端不再弹确认。详见 [`--yolo`](#--yolo把所有工具压到最轻一档)。
+> - **`user_rules` 是本 fork 自带的扩展工具。** 给一个路径，它上溯到最近的规则根，返回该目录下生效的 `AGENTS.md` / `CLAUDE.md` 与本机 `SKILL.md`；模型第一次触达某个规则根时，会收到一行软提示提醒它去调这个工具。
+> - **已知限制。** App 的远程调用任务模式下，本地 MCP connector 有可能根本看不到、因而无法启用；但实测历史会话仍可继续正常使用，详见 [已知限制](#已知限制远程调用任务模式下可能看不到-mcp)。
+> - **意图：** 单人自用、自托管、跑在你本来就信得过的机器上。本地 stdio 让攻击面不出网；`--yolo` 砍掉审批打断，让 Gemini 能在一轮里把多步本地活干完；`user_rules` 避免它无视某个目录早就写好的约定。
+> - **风险：** 注解只是**标签**，不是权限。开了 `--yolo`，服务端照样用你真实的 `HOME`（`~/.ssh`、`~/.gitconfig` 全都在）跑任意 `zsh` 命令、写任意文件——那些见到「只读」工具就静默放行的客户端，会直接执行 `run_command` 而不问你。`user_rules` 还会把本机规则 / skills 文本拉进云端模型的上下文，工具面里也包含带 `fetch` 的 `execute`（Code Mode）。请只在自己的机器、本地 App 会话里用——别上共享机器、别挂你不掌控的隧道、别用别人的账号。
+
 ---
 
 ## 为什么要做 Gemini Space？
@@ -140,7 +150,11 @@ node /绝对路径/gemini-space/bin/gemini-space-stdio.js
 
 结构化日志（包括每一次 `tools/list` 请求和当次生效的 `toolHints` 档位）都写在这个日志文件里；connector 的溢出菜单里还有一个 **View logs**，可以看 app 侧的 `[McpTools]` 行。
 
-可选 / 进阶：命令行追加 `--yolo` 会把所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。开启前先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事。
+本 fork 的常规跑法：命令行追加 `--yolo`，所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事，所以只在自己机器的本地 App 会话里开。
+
+### 已知限制：远程调用任务模式下可能看不到 MCP
+
+在 App 的远程调用任务模式下，本地 MCP connector 有可能根本不出现在列表里，因而没有东西可启用。但实测历史会话不受影响：之前已经挂上 connector 的会话，工具调用照常可用。所以发现 connector 像是「不见了」时，先回历史会话确认，再去怀疑服务端或构建坏了。
 
 ---
 
@@ -265,7 +279,7 @@ gemini-space serve --yolo
 
 未知参数会**告警，而不是悄悄丢掉**：桌面 App 是把整条启动命令当一个字符串塞进单个输入框的，拼错了本来很难发现。拼错的参数会以 `argv_ignored` 记进日志。
 
-⚠️ **这是拿安全换省事。** 服务该跑命令还是跑命令、该写文件还是写文件，变的只是标签。那些见到只读工具就静默自动放行的客户端，会直接执行 `run_command` 而不问你。请在你自己本来就信得过的机器上开，别当默认配置。
+⚠️ **这是拿安全换省事。** 服务该跑命令还是跑命令、该写文件还是写文件，变的只是标签。那些见到只读工具就静默自动放行的客户端，会直接执行 `run_command` 而不问你。请只在自己本来就信得过的机器、本地 App 会话里开——别上共享机器，别挂公网隧道。
 
 有些客户端在添加 connector 时就把工具元数据缓存住了、之后不再刷新（Gemini 桌面 App 只存 `{name, description, inputSchema}` 这三件套，根本没有放注解的位置），所以注解改了可能要**把这个 connector 删掉重加**才会生效。`tools/list` 请求会以 `list_tools` 记进日志并带上当次的 `toolHints` 档位，先看日志再判断是不是客户端没理你。
 
