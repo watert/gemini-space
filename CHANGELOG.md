@@ -5,6 +5,22 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.2.0]
+
+### Added
+
+- **agy-fast batch tools** — `batch_search`, `apply_edits`, `read_slices`, `quick_outline` and `run_checks`, vendored from [INK-Q/agy-fast](https://github.com/INK-Q/agy-fast) (MIT, `src/agy-fast/`). Each takes an absolute `cwd` and carries its own 45s per-call budget, independent of `agy.holdMs`; output over 8.8 KiB spills to disk instead of being truncated. They are extensions rather than `agy` natives, so `agy.exposedTools` does not filter them — same rule as `user_rules`.
+- **Batch tools in the annotation ledger** — `batch_search` / `quick_outline` / `read_slices` are read-only, `apply_edits` is destructive, `run_checks` is destructive and open-world. Like every other tool they collapse to the lightest hints under `--yolo`.
+
+### Changed
+
+- **`stdio` exposes the batch tools** alongside the 5 `agy` tools and `user_rules`. Code Mode stays HTTP-only.
+- **`stdio` shuts down on stdin `end` / `close`** as well as `SIGINT` / `SIGTERM`, so a client that simply drops the pipe no longer leaves PTY children behind.
+
+### Fixed
+
+- **`stdio` instructions no longer advertise Code Mode.** They were built with `codeModeEnabled: config.codeMode.enabled` while `tools/list` only returned bridge tools, so with Code Mode enabled the model was told about an `execute` tool it could not call.
+
 ## [1.1.0]
 
 Everything below is work done on top of the upstream fork.
