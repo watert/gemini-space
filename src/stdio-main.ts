@@ -7,6 +7,7 @@ import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
 import { CallToolRequestSchema, ListToolsRequestSchema } from "@modelcontextprotocol/sdk/types.js";
 import { AgyBridge, buildServerInstructions, type BridgeToolCallResult } from "./agy-bridge.js";
 import { loadConfig, parseToolHintArgs } from "./config.js";
+import { callFastTool, fastToolDefinitions, isFastTool } from "./fast-tools.js";
 import { discoverLocalSkills, formatSkillsForInstructions } from "./skills.js";
 import { TOOL_HINT_MODES } from "./tool-annotations.js";
 import { loadDevspaceFiles } from "./user-config.js";
@@ -170,10 +171,10 @@ async function main(): Promise<void> {
   await bridge.start();
 
   const discoveredSkills = discoverLocalSkills(config.skills);
-  // stdio 只暴露桥接工具，因此 instructions 不宣称 code mode 的 execute 工具。
+  // stdio 只暴露桥接工具 + agy-fast 批量工具，不装配 Code Mode，因此 instructions 也不宣称有 execute。
   const instructions = buildServerInstructions(config.agy.holdMs, {
     skillsSection: formatSkillsForInstructions(discoveredSkills),
-    codeModeEnabled: config.codeMode.enabled,
+    codeModeEnabled: false,
   });
 
   const server = new Server(
@@ -181,16 +182,17 @@ async function main(): Promise<void> {
     { capabilities: { tools: {} }, instructions },
   );
 
-  server.setRequestHandler(ListToolsRequestSchema, async () => ({ tools: await bridge.listTools() }));
+  server.setRequestHandler(ListToolsRequestSchema, async () => ({
+    tools: [...(await bridge.listTools()), ...fastToolDefinitions(config.agy.toolHints)],
+  }));
 
   server.setRequestHandler(CallToolRequestSchema, async (callReq) => {
     const { name, arguments: rawToolArgs } = callReq.params;
+    const toolArgs = rawToolArgs as Record<string, unknown> | undefined;
     try {
-      return await bridge.callTool(
-        STDIO_MCP_SESSION_ID,
-        name,
-        rawToolArgs as Record<string, unknown> | undefined,
-      ) as BridgeToolCallResult;
+      // fast 工具不经过 bridge: 无会话记账、无规则软提示, 与 HTTP 侧口径一致。
+      if (isFastTool(name)) return await callFastTool(name, toolArgs);
+      return await bridge.callTool(STDIO_MCP_SESSION_ID, name, toolArgs) as BridgeToolCallResult;
     } catch (error) {
       return {
         content: [{
@@ -221,6 +223,9 @@ async function main(): Promise<void> {
   };
   process.once("SIGINT", () => shutdown("SIGINT"));
   process.once("SIGTERM", () => shutdown("SIGTERM"));
+  // 客户端直接断开管道时也要收干净: 否则残留的 PTY 子进程会一直挂着。
+  process.stdin.once("end", () => shutdown("stdin_end"));
+  process.stdin.once("close", () => shutdown("stdin_close"));
 }
 
 await main().catch((error: unknown) => {

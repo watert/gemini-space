@@ -8,9 +8,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { AGY_BUILTIN_DECLARATIONS, USER_RULES_TOOL_NAME } from "./agy-tool-schemas.js";
+import { FAST_TOOL_NAMES } from "./fast-tools.js";
 import { YOLO_ANNOTATIONS, annotationsFor } from "./tool-annotations.js";
 
-const EXPOSED = [...AGY_BUILTIN_DECLARATIONS.map((d) => d.name), USER_RULES_TOOL_NAME];
+const EXPOSED = [...AGY_BUILTIN_DECLARATIONS.map((d) => d.name), USER_RULES_TOOL_NAME, ...FAST_TOOL_NAMES];
 
 describe("tool annotations", () => {
   it("每个暴露的工具都在台账里登记过", () => {
@@ -22,10 +23,13 @@ describe("tool annotations", () => {
   it("standard 档把纯读与执行两极分开", () => {
     assert.equal(annotationsFor("read_file")?.readOnlyHint, true);
     assert.equal(annotationsFor("user_rules")?.readOnlyHint, true);
+    assert.equal(annotationsFor("batch_search")?.readOnlyHint, true);
+    assert.equal(annotationsFor("apply_edits")?.destructiveHint, true);
     const run = annotationsFor("run_command");
     assert.equal(run?.readOnlyHint, false);
     assert.equal(run?.destructiveHint, true);
     assert.equal(run?.openWorldHint, true);
+    assert.equal(annotationsFor("run_checks")?.openWorldHint, true);
   });
 
   it("yolo 档下所有工具都塌成最轻一档", () => {

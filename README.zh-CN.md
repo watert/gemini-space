@@ -158,6 +158,8 @@ node /绝对路径/gemini-space/bin/gemini-space-stdio.js
 
 本 fork 的常规跑法：命令行追加 `--yolo`，所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事，所以只在自己机器的本地 App 会话里开。
 
+stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space serve`。
+
 ### 已知限制：远程调用任务模式下可能看不到 MCP
 
 在 App 的远程调用任务模式下，本地 MCP connector 有可能根本不出现在列表里，因而没有东西可启用。但实测历史会话不受影响：之前已经挂上 connector 的会话，工具调用照常可用。所以发现 connector 像是「不见了」时，先回历史会话确认，再去怀疑服务端或构建坏了。
@@ -261,6 +263,11 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 | `run_command` | ❌ | ✅ | ❌ | ✅ |
 | `manage_task` | ❌ | ✅ | ❌ | ❌ |
 | `user_rules` | ✅ | ❌ | ✅ | ❌ |
+| `batch_search` | ✅ | ❌ | ✅ | ❌ |
+| `quick_outline` | ✅ | ❌ | ✅ | ❌ |
+| `read_slices` | ✅ | ❌ | ✅ | ❌ |
+| `apply_edits` | ❌ | ✅ | ❌ | ❌ |
+| `run_checks` | ❌ | ✅ | ❌ | ✅ |
 
 `manage_task` 里既有只读动作（`list`/`status`），也有会改状态的动作（`kill`/`send_input`），而 MCP 注解是**按工具**给的、没法按参数区分，所以它只能取保守那一档。
 

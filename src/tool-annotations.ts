@@ -40,6 +40,14 @@ export const TOOL_ANNOTATIONS: Readonly<Record<string, McpToolAnnotations>> = {
   manage_task: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   // 读 AGENTS.md 与 SKILL.md, 纯读
   user_rules: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // agy-fast 批量工具: 三个纯读(搜索/大纲/切片), 结果只取决于入参
+  batch_search: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  quick_outline: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  read_slices: { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+  // 跨文件多块写盘(可 dryRun); 首次执行后 target 多半已变, 重跑结果不同 -> 不幂等
+  apply_edits: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
+  // 并发跑任意 shell 检查命令, 与 run_command 同级: 可达网络与系统任意角落
+  run_checks: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   // code mode 的 execute 包着上面全部工具并额外提供 fetch, 按最危险的一档标注
   execute: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: true },
   // 仅等待已有脚本结束, 本身不改环境; 重复等待终态相同

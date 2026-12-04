@@ -11,11 +11,14 @@ import {
 import { runChecks, type RunChecksInput } from "./agy-fast/tools/run-checks.js";
 import { MCP_CALL_BUDGET_SEC } from "./agy-fast/utils/exec-utils.js";
 import { cleanGeminiToolSchema } from "./schema-clean.js";
+import { annotationsFor, type McpToolAnnotations, type ToolHintMode } from "./tool-annotations.js";
 
-interface FastToolDefinition {
+export interface FastToolDefinition {
   name: string;
   description: string;
   inputSchema: Record<string, unknown>;
+  /** 走注解台账(含 yolo 档), 与 agy 工具同一口径, 避免客户端把它们当无风险工具。 */
+  annotations?: McpToolAnnotations;
 }
 
 type FastResult = { text: string; isError?: boolean };
@@ -187,8 +190,14 @@ const RUNNERS: Record<string, (args: Record<string, unknown>) => Promise<FastRes
   run_checks: (args) => runChecks(args as unknown as RunChecksInput),
 };
 
-export function fastToolDefinitions(): FastToolDefinition[] {
-  return DEFINITIONS.map((d) => ({ ...d, inputSchema: cleanGeminiToolSchema(d.inputSchema) }));
+export const FAST_TOOL_NAMES: readonly string[] = DEFINITIONS.map((d) => d.name);
+
+export function fastToolDefinitions(mode: ToolHintMode = "standard"): FastToolDefinition[] {
+  return DEFINITIONS.map((d) => ({
+    ...d,
+    inputSchema: cleanGeminiToolSchema(d.inputSchema),
+    annotations: annotationsFor(d.name, mode),
+  }));
 }
 
 export function isFastTool(name: string): boolean {

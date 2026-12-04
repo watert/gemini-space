@@ -158,6 +158,8 @@ Structured logs (including every `tools/list` request and its `toolHints` mode) 
 
 How this fork is normally run: append `--yolo` and every tool collapses to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) first — it trades safety for friction, so keep it to a machine you own in a local app session.
 
+The stdio tool surface is the 5 `agy` tools, `user_rules`, and the 5 agy-fast batch tools. Code Mode (`execute` / `poll_execution` / `cancel_execution`) is **not** exposed over stdio — run `gemini-space serve` if you need it.
+
 ### Known limitation — the connector can be invisible in remote / task mode
 
 In the app's remote-call task mode the local MCP connector may not show up at all, which means there is nothing to enable there. Historical sessions are unaffected in practice: a session that already had the connector attached keeps calling the tools normally. So if the connector seems to have vanished, check an earlier session before assuming the server or the build broke.
@@ -254,6 +256,11 @@ Every exposed tool carries the MCP `annotations` block so clients can grade risk
 | `run_command` | ❌ | ✅ | ❌ | ✅ |
 | `manage_task` | ❌ | ✅ | ❌ | ❌ |
 | `user_rules` | ✅ | ❌ | ✅ | ❌ |
+| `batch_search` | ✅ | ❌ | ✅ | ❌ |
+| `quick_outline` | ✅ | ❌ | ✅ | ❌ |
+| `read_slices` | ✅ | ❌ | ✅ | ❌ |
+| `apply_edits` | ❌ | ✅ | ❌ | ❌ |
+| `run_checks` | ❌ | ✅ | ❌ | ✅ |
 
 `manage_task` mixes read-only (`list`/`status`) with mutating (`kill`/`send_input`) actions, and MCP annotations are per-tool rather than per-argument — so it takes the conservative row.
 
