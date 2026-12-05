@@ -24,7 +24,7 @@ const serverConfigSchema = z.object({
 }).passthrough().prefault({});
 
 const storageConfigSchema = z.object({
-  stateDir: z.string().trim().min(1).default("~/.local/share/devspace"),
+  stateDir: z.string().trim().min(1).default("~/.local/share/gemini-space"),
 }).passthrough().prefault({});
 
 const agyConfigSchema = z.object({
@@ -94,7 +94,7 @@ const oauthConfigSchema = z.object({
 }).passthrough().prefault({});
 
 /**
- * `.passthrough()` allows existing `~/.devspace/config.jsonc` files written by
+ * `.passthrough()` allows existing `~/.gemini-space/config.jsonc` files written by
  * older Synrex/DevSpace versions (`node`, `cluster`, `workspaces`, `tools`, etc.)
  * to load without breaking.
  */

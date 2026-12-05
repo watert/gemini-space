@@ -59,7 +59,7 @@ Most local coding MCP servers (`Desktop Commander`, `DevSpace`, `Filesystem MCP`
 - **Session Call Budget Warns, Never Blocks**
   - Every `warnToolCallsPerSession` calls (default 200, `0` disables) the tool result gets one extra line suggesting a fresh conversation. Long sessions keep running—resource bounds are the concurrent-session cap, task/notice caps, and per-call timeouts, not a turn counter.
 - **Automatic Local Skills Injection**
-  - Scans `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, and `~/.devspace/skills` (`SKILL.md`) into MCP `instructions` (injected directly into Gemini Web's system prompt).
+  - Scans `~/.agents/skills`, `~/.claude/skills`, `~/.codex/skills`, and `~/.gemini-space/skills` (`SKILL.md`) into MCP `instructions` (injected directly into Gemini Web's system prompt).
 - **OAuth 2.1 + `/web/` Activity Dashboard**
   - Single-owner password approval page, SHA-256 hashed SQLite token store with a **300-second refresh-token rotation grace window**, built-in Gemini Schema sanitizer, and a zero-build `/web/` UI to inspect every subagent session and tool call.
 
@@ -91,10 +91,24 @@ flowchart LR
 
 ---
 
-## 5-Minute Quickstart
+## Install (recommended: npx, no clone)
+
+If you only need the local stdio server for the desktop app, you do not need to clone, run `pnpm install`, or build — the npm package ships `dist/` already:
+
+```bash
+npx -y @watert/gemini-space --yolo
+```
+
+Put exactly that command string into the Gemini desktop app's local MCP form; see [Gemini Desktop App](#gemini-desktop-app-local-stdio-mcp) for details.
+
+---
+
+## 5-Minute Quickstart (source development / self-hosted HTTP `serve`)
+
+The steps below are the clone-the-source path for HTTP `serve` + OAuth, useful if you want to modify code or self-host. If you just want local stdio, the npx command above is enough.
 
 ### 1. Prerequisites
-- **Node.js `>= 22.19`** (uses built-in `node:sqlite`) and `pnpm`
+- **Node.js `>= 22.19`** (uses built-in `node:sqlite`); the source / `serve` path also needs `pnpm`, npx users only need Node
 - macOS or Linux
 - An HTTPS tunnel pointing to your local port `7676` (e.g., **Tailscale Funnel** or **Cloudflare Tunnel**)
 
@@ -113,7 +127,7 @@ pnpm build
 # Expose local port 7676 over HTTPS (example using Tailscale Funnel):
 tailscale funnel --bg 7676
 
-# Initialize ~/.devspace/config.jsonc and generate your Owner Password in ~/.devspace/auth.json:
+# Initialize ~/.gemini-space/config.jsonc and generate your Owner Password in ~/.gemini-space/auth.json:
 ./bin/gemini-space.js init --public-url https://your-machine.your-tailnet.ts.net
 
 # Verify everything is ready:
@@ -123,7 +137,7 @@ tailscale funnel --bg 7676
 ./bin/gemini-space.js serve
 ```
 
-> **Tip:** Your generated Owner Password is saved in `~/.devspace/auth.json` (`ownerToken`). You will enter it once when authorizing Gemini Web or signing into `https://<your-host>/web/`.
+> **Tip:** Your generated Owner Password is saved in `~/.gemini-space/auth.json` (`ownerToken`). You will enter it once when authorizing Gemini Web or signing into `https://<your-host>/web/`.
 
 ### 4. Connect to Google Gemini Web
 
@@ -133,7 +147,7 @@ tailscale funnel --bg 7676
    https://your-machine.your-tailnet.ts.net/mcp
    ```
    *(Leave Client ID / Secret blank — Gemini Space supports dynamic OAuth client registration.)*
-3. Approve the connection using your **Owner Password** from `~/.devspace/auth.json`.
+3. Approve the connection using your **Owner Password** from `~/.gemini-space/auth.json`.
 4. Open a chat (or **Gemini Task**) and start coding directly against your local repositories!
 
 > ⚠️ **Important Google Connector Caveat:** Google binds custom connectors by **hostname** (`*.your-tailnet.ts.net`). Do **not** register a second test connector on the same hostname (even on a different port like `:8443`), or Google will overwrite/revoke the shared OAuth account link. Always use a separate hostname (e.g., `*.trycloudflare.com`) if testing another MCP server alongside production.
@@ -142,17 +156,16 @@ tailscale funnel --bg 7676
 
 ## Gemini Desktop App (local stdio MCP)
 
-Prerequisite: run `pnpm install && pnpm build` first — the `bin/` wrappers load `dist/`, so a fresh clone has nothing to spawn.
-
-The macOS Gemini app can spawn the stdio server directly — no tunnel, no OAuth, no `serve` process. In **Settings → Customize → Custom apps → add local MCP server**, the form takes a single command string:
+The macOS Gemini app can spawn the stdio server directly — no tunnel, no OAuth, no `serve` process. In **Settings → Customize → Custom apps → add local MCP server**, the form takes a single command string. npx first:
 
 ```text
-node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js
+npx -y @watert/gemini-space --yolo
 ```
 
-- Use the **real absolute path** (resolve symlinks — sandbox path resolution is happier without them).
+- **The GUI PATH trap**: the app often launches MCP processes with an environment containing only `/usr/bin:/bin`. If Node comes from nvm / asdf / Homebrew, a bare `npx` will fail with `command not found`. Either use the **absolute path** to `npx` (for example `/Users/you/.nvm/versions/node/v24/bin/npx -y @watert/gemini-space --yolo`), or run `npm i -g @watert/gemini-space` once and put `gemini-space --yolo` in the form.
 - Leave environment variables empty; the wrapper falls back to `~/Library/Logs/gemini-space-stdio.log` by itself.
 - Grant the connector full scope (read / write / execute / network). Anything narrower breaks `agy` startup and the PTY.
+- To pin a local build (editing code / avoiding npx every launch), you can still use the source absolute path: `node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js --yolo`, after `pnpm install && pnpm build`. The `bin/` wrappers load `dist/`, so an unbuilt clone has nothing to spawn.
 
 Structured logs (including every `tools/list` request and its `toolHints` mode) land in that log file; the connector's overflow menu also has **View logs** for the app-side `[McpTools]` lines.
 
@@ -185,7 +198,7 @@ The app caches the result of `tools/list` (each tool's `description`, `inputSche
 
 How this fork is normally run: append `--yolo` and every tool collapses to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) first — it trades safety for friction, so keep it to a machine you own in a local app session.
 
-The stdio tool surface is the 5 `agy` tools, `user_rules`, and the 5 agy-fast batch tools. Code Mode (`execute` / `poll_execution` / `cancel_execution`) is **not** exposed over stdio — run `gemini-space serve` if you need it.
+The stdio tool surface is the 5 `agy` tools, `user_rules`, and the 5 agy-fast batch tools. Code Mode (`execute` / `poll_execution` / `cancel_execution`) is **not** exposed over stdio — run `gemini-space-cli serve` if you need it.
 
 ### Known limitation — the connector can be invisible in remote / task mode
 
@@ -219,8 +232,8 @@ Create `~/Library/LaunchAgents/dev.gemini-space.server.plist`:
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.out.log</string>
-  <key>StandardErrorPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.err.log</string>
+  <key>StandardOutPath</key><string>/Users/YOUR_USERNAME/.gemini-space/logs/gemini-space.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOUR_USERNAME/.gemini-space/logs/gemini-space.err.log</string>
 </dict>
 </plist>
 ```
@@ -233,7 +246,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 
 ---
 
-## Configuration (`~/.devspace/config.jsonc`)
+## Configuration (`~/.gemini-space/config.jsonc`)
 
 ```jsonc
 {
@@ -269,6 +282,14 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 }
 ```
 
+**Directory and migration**: the main config directory is `~/.gemini-space/`, holding `config.jsonc`, `auth.json`, and `skills/`; SQLite state defaults to `~/.local/share/gemini-space/`. On the first 2.x launch, if `~/.gemini-space` is missing while the old `~/.devspace` exists, it is migrated automatically (atomic `rename` on the same disk; copy-and-keep-legacy across disks). An existing new directory is never overwritten. The migration only logs paths and mode to structured logs — never config contents or tokens. The SQLite state directory follows the same policy: when the default `~/.local/share/devspace` exists it is moved wholesale (including `-wal` / `-shm`) to `~/.local/share/gemini-space`; if you set `storage.stateDir` explicitly in `config.jsonc`, it is left alone.
+
+**Keys that actually apply over stdio**: `agy.workspace`, `agy.holdMs`, `agy.exposedTools`, `agy.toolHints`, `agy.bin`, `agy.agyHome`, `agy.modelId`, `agy.wireProtocol`, `skills.enabled`, `skills.paths`, `storage.stateDir`, `logging.*`. Note that `run_command`'s default cwd comes from `agy.workspace` (default `~`) and **does not follow the client cwd**; stdio has no workspace concept, so pin your default directory in the connector's Description when it matters.
+
+**Keys ignored over stdio**: `server.*` (host / port / publicBaseUrl / allowedHosts / trustProxy), `oauth.*`, `ui`, `activity`, `codeMode` — those only serve the HTTP `serve` / OAuth / `/web/` path. stdio exposes only the 5 `agy` tools, `user_rules`, and the 5 agy-fast batch tools.
+
+**Environment variables**: new names are `GEMINI_SPACE_*` (e.g. `GEMINI_SPACE_CONFIG_DIR`, `GEMINI_SPACE_AGY_WORKSPACE`, `GEMINI_SPACE_TOOL_HINTS`). Old `DEVSPACE_*` names still work but log a deprecation warning, and so does the historical `SYNREX_CORE_LISTEN_PORT`. `GEMINI_SPACE_LOG_FILE` is unchanged.
+
 ---
 
 ## Tool Annotations (approval hints)
@@ -294,11 +315,11 @@ Every exposed tool carries the MCP `annotations` block so clients can grade risk
 ### `--yolo` — collapse every tool to the lightest hint
 
 ```bash
-gemini-space-stdio --yolo      # or: node bin/gemini-space-stdio.js --yolo
-gemini-space serve --yolo
+gemini-space --yolo           # i.e. npx -y @watert/gemini-space --yolo
+gemini-space-cli serve --yolo
 ```
 
-Other spellings: `--tool-hints=yolo`, `--tool-hints=standard`, `--no-yolo` (force standard even when the config says yolo), `-h` for usage. CLI flags beat `DEVSPACE_TOOL_HINTS`, which beats the config file.
+Other spellings: `--tool-hints=yolo`, `--tool-hints=standard`, `--no-yolo` (force standard even when the config says yolo), `-h` for usage. CLI flags beat `GEMINI_SPACE_TOOL_HINTS` (legacy `DEVSPACE_TOOL_HINTS` still works), which beats the config file.
 
 Equivalent config-file / env form:
 
@@ -306,7 +327,7 @@ Equivalent config-file / env form:
 { "agy": { "toolHints": "yolo" } }
 ```
 
-or `DEVSPACE_TOOL_HINTS=yolo` (also accepts `1` / `true` / `lite`).
+or `GEMINI_SPACE_TOOL_HINTS=yolo` (also accepts `1` / `true` / `lite`; legacy `DEVSPACE_TOOL_HINTS` still works and logs a deprecation warning).
 
 Every tool then reports `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`, and clients stop asking for confirmation.
 
@@ -321,18 +342,18 @@ Some clients cache tool metadata at connector-add time and never refresh it (the
 ## CLI Reference
 
 ```bash
-gemini-space serve                        # Start OAuth + MCP + /web/ server
-gemini-space doctor                       # Verify config, OAuth DB, discovered skills & tools
-gemini-space init --public-url <https>    # Initialize config.jsonc and Owner Password
-gemini-space config show                  # Print resolved configuration
-gemini-space config set codeMode.enabled false
+gemini-space-cli serve                        # Start OAuth + MCP + /web/ server
+gemini-space-cli doctor                       # Verify config, OAuth DB, discovered skills & tools
+gemini-space-cli init --public-url <https>    # Initialize config.jsonc and Owner Password
+gemini-space-cli config show                  # Print resolved configuration
+gemini-space-cli config set codeMode.enabled false
 ```
 
 Local stdio entry point:
 
 ```bash
-gemini-space-stdio                      # spawned directly by clients like the desktop app — no HTTP, no OAuth
-gemini-space-stdio --yolo               # same, but with every tool collapsed to the lightest approval hint
+gemini-space --yolo                     # what `npx -y @watert/gemini-space --yolo` resolves to
+gemini-space-stdio --yolo               # legacy bin name, kept for compatibility, same stdio entry
 ```
 
 ### Calling tools straight from a shell

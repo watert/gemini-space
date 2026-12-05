@@ -3,9 +3,10 @@ import { homedir } from "node:os";
 import { join, resolve } from "node:path";
 import type { LoggingConfig } from "./logger.js";
 import type { OAuthConfig } from "./oauth-provider.js";
+import { readEnvCompat } from "./env-compat.js";
 import { expandHomePath } from "./path-utils.js";
 import { TOOL_HINT_MODES, type ToolHintMode } from "./tool-annotations.js";
-import { loadDevspaceFiles } from "./user-config.js";
+import { loadDevspaceFiles, migrateDefaultStateDir } from "./user-config.js";
 
 export interface AgyBridgeConfig {
   bin: string;
@@ -40,8 +41,9 @@ export interface ServerConfig {
 }
 
 export function resolveDefaultAgyBin(env: NodeJS.ProcessEnv = process.env): string {
-  if (env.DEVSPACE_AGY_BIN?.trim()) {
-    return resolve(expandHomePath(env.DEVSPACE_AGY_BIN));
+  const agyBinOverride = readEnvCompat(env, "AGY_BIN")?.trim();
+  if (agyBinOverride) {
+    return resolve(expandHomePath(agyBinOverride));
   }
   return join(homedir(), ".local", "bin", "agy");
 }
@@ -57,7 +59,7 @@ function parseToolHints(raw: string | undefined): ToolHintMode | undefined {
 
 /**
  * 解析 hint 相关 CLI 开关, 供 stdio 入口与 `serve` 共用。
- * 优先级: CLI 开关 > DEVSPACE_TOOL_HINTS > 配置文件。
+ * 优先级: CLI 开关 > GEMINI_SPACE_TOOL_HINTS (旧名 DEVSPACE_TOOL_HINTS 兼容) > 配置文件。
  * 不认识的参数不静默丢弃 —— 客户端表单是一整行字符串, 打错字必须能看见。
  */
 export function parseToolHintArgs(argv: readonly string[]): {
@@ -99,10 +101,11 @@ export function parseToolHintArgs(argv: readonly string[]): {
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   const files = loadDevspaceFiles(env);
   const stored = files.config;
-  const stateDir = resolve(expandHomePath(stored.storage.stateDir));
+  const stateDir = migrateDefaultStateDir(stored.storage.stateDir, env);
   const host = stored.server.host;
   const port = stored.server.port;
-  const listenPortOverride = env.DEVSPACE_LISTEN_PORT ?? env.SYNREX_CORE_LISTEN_PORT;
+  // SYNREX_CORE_LISTEN_PORT 是最早的历史名, 与 DEVSPACE_LISTEN_PORT 一并视为 legacy。
+  const listenPortOverride = readEnvCompat(env, "LISTEN_PORT", ["SYNREX_CORE_LISTEN_PORT"]);
   const listenPort = listenPortOverride !== undefined ? parseListenPort(listenPortOverride) : port;
 
   const publicBaseUrl = parsePublicBaseUrl(
@@ -119,14 +122,16 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
   ];
 
   const workspace = resolve(
-    expandHomePath(env.DEVSPACE_AGY_WORKSPACE ?? stored.agy.workspace),
+    expandHomePath(readEnvCompat(env, "AGY_WORKSPACE") ?? stored.agy.workspace),
   );
   const agyHome = resolve(
-    expandHomePath(env.DEVSPACE_AGY_HOME ?? stored.agy.agyHome ?? join(stateDir, "agy-home")),
+    expandHomePath(readEnvCompat(env, "AGY_HOME") ?? stored.agy.agyHome ?? join(stateDir, "agy-home")),
   );
   const agyBin = stored.agy.bin
     ? resolve(expandHomePath(stored.agy.bin))
     : resolveDefaultAgyBin(env);
+  const exposedToolsEnv = readEnvCompat(env, "AGY_TOOLS");
+  const codeModeEnv = readEnvCompat(env, "CODE_MODE");
 
   return {
     configDir: files.dir,
@@ -136,7 +141,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
     listenPort,
     oauth: {
       ownerToken: parseRequiredSecret(
-        env.DEVSPACE_OAUTH_OWNER_TOKEN ?? files.auth.ownerToken,
+        readEnvCompat(env, "OAUTH_OWNER_TOKEN") ?? files.auth.ownerToken,
       ),
       accessTokenTtlSeconds: stored.oauth.accessTokenTtlSeconds,
       refreshTokenTtlSeconds: stored.oauth.refreshTokenTtlSeconds,
@@ -151,25 +156,25 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ServerConfig {
       bin: agyBin,
       workspace,
       agyHome,
-      modelId: env.DEVSPACE_AGY_MODEL ?? stored.agy.modelId,
+      modelId: readEnvCompat(env, "AGY_MODEL") ?? stored.agy.modelId,
       wireProtocol: stored.agy.wireProtocol,
       holdMs: stored.agy.holdMs,
       callTimeoutMs: stored.agy.callTimeoutMs,
       warnToolCallsPerSession: stored.agy.warnToolCallsPerSession,
       sessionIdleTtlMs: stored.agy.sessionIdleTtlMs,
-      exposedTools: env.DEVSPACE_AGY_TOOLS
-        ? env.DEVSPACE_AGY_TOOLS.split(",").map((s) => s.trim()).filter(Boolean)
+      exposedTools: exposedToolsEnv
+        ? exposedToolsEnv.split(",").map((s) => s.trim()).filter(Boolean)
         : stored.agy.exposedTools,
-      toolHints: parseToolHints(env.DEVSPACE_TOOL_HINTS) ?? stored.agy.toolHints,
+      toolHints: parseToolHints(readEnvCompat(env, "TOOL_HINTS")) ?? stored.agy.toolHints,
     },
     skills: {
       enabled: stored.skills.enabled,
       paths: stored.skills.paths,
     },
     codeMode: {
-      enabled: env.DEVSPACE_CODE_MODE === "0"
+      enabled: codeModeEnv === "0"
         ? false
-        : env.DEVSPACE_CODE_MODE === "1"
+        : codeModeEnv === "1"
           ? true
           : stored.codeMode.enabled,
     },
@@ -203,7 +208,7 @@ function normalizeAllowedHosts(hosts: string[]): string[] {
 function parseRequiredSecret(value: string | undefined): string {
   const secret = value?.trim();
   if (!secret) {
-    throw new Error("OAuth owner token is required. Run: devspace init");
+    throw new Error("OAuth owner token is required. Run: gemini-space-cli init");
   }
   if (secret.length < 16) {
     throw new Error("OAuth owner token must be at least 16 characters long.");

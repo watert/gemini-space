@@ -98,9 +98,10 @@ function probeBinary(name: string): string | null {
 function loadStdioConfig(): { config: ReturnType<typeof loadConfig>; localOwnerToken: boolean } {
   const env = process.env;
   let localOwnerToken = false;
-  if (!env.DEVSPACE_OAUTH_OWNER_TOKEN?.trim() && !loadDevspaceFiles(env).auth.ownerToken?.trim()) {
+  if (!env.GEMINI_SPACE_OAUTH_OWNER_TOKEN?.trim() && !env.DEVSPACE_OAUTH_OWNER_TOKEN?.trim()
+    && !loadDevspaceFiles(env).auth.ownerToken?.trim()) {
     // stdio 没有 HTTP/OAuth 流程；仅在完全缺失时注入一次性本地占位值满足 loadConfig 校验，绝不打印其内容。
-    env.DEVSPACE_OAUTH_OWNER_TOKEN = `stdio-local-${randomBytes(24).toString("hex")}`;
+    env.GEMINI_SPACE_OAUTH_OWNER_TOKEN = `stdio-local-${randomBytes(24).toString("hex")}`;
     localOwnerToken = true;
   }
   return { config: loadConfig(env), localOwnerToken };
@@ -124,7 +125,7 @@ async function main(): Promise<void> {
     process.stderr.write(`${STDIO_USAGE}\n`);
     return;
   }
-  if (hintArgs.hints) process.env.DEVSPACE_TOOL_HINTS = hintArgs.hints;
+  if (hintArgs.hints) process.env.GEMINI_SPACE_TOOL_HINTS = hintArgs.hints;
   for (const detail of hintArgs.errors) writeStdioLog("warn", "argv_ignored", { detail });
 
   // GUI 拉起的 MCP 客户端 env 往往只有 /usr/bin:/bin；补齐常见工具目录，子进程（run_command）会继承。

@@ -30,7 +30,7 @@
    - **单次调用约 60 秒硬超时 & 不支持 MCP `Tasks`**：Gemini 网页端虽然握手声明 `2025-11-25` 协议，但实际不带 `tasks` 能力，一轮结束后也不会因服务端推送通知自动唤醒；任何单次调用超过 ~60 秒就会报 `MCP request timed out (DEADLINE_EXCEEDED)`。
    - **Gemini Task 多子代理并发竞争**：在网页版 **Gemini Task** 模式下，云端会同时派出多个 Subagent 并发连接 `/mcp`（云端原生 Subagent 本身没有本地文件权限，全靠调这个 MCP 干活）。如果没有按会话隔离任务队列、没有做 Refresh Token 并发轮换防抖，多个子代理就会出现排队超 60s、后台任务通知串台，甚至并发刷新令牌触发 `401` 掉线。
 
-**Gemini Space** 针对上面每一个边界从头打磨：在纯 Node.js 中确定性复刻了整套 `agy` 工具语义，**不依赖闭源 `agy` 二进制，无需登录额外账号，生产依赖仅 6 个轻量 npm 包 + Node 内置 `node:sqlite`**。
+**Gemini Space** 针对上面每一个边界从头打磨：在纯 Node.js 中确定性复刻了整套 `agy` 工具语义，**不依赖闭源 `agy` 二进制，无需登录额外账号，生产依赖仅 5 个轻量 npm 包 + Node 内置 `node:sqlite`**。
 
 ---
 
@@ -59,7 +59,7 @@
 - **会话调用量只提醒，不硬拦**
   - 累计工具调用数每达到 `warnToolCallsPerSession`（默认 200，设 `0` 关闭）的整数倍，会在工具结果尾部追加一次「可开新对话」的提醒；长会话继续跑得下去。资源边界交给并发会话数、任务/通知上限与单次调用超时来守，不再用轮次计数误伤长任务。
 - **本机 Skills 自动扫描注入**
-  - 启动时自动扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`、`~/.devspace/skills` 下的 `SKILL.md`，拼入 MCP `instructions`（Google 文档确认会直接注入 Gemini 的 System Prompt），模型按需直接 `read_file` 读取。
+  - 启动时自动扫描 `~/.agents/skills`、`~/.claude/skills`、`~/.codex/skills`、`~/.gemini-space/skills` 下的 `SKILL.md`，拼入 MCP `instructions`（Google 文档确认会直接注入 Gemini 的 System Prompt），模型按需直接 `read_file` 读取。
 - **自托管 OAuth 2.1 + `/web/` 审计面板**
   - 主人密码（Owner Password）单用户授权页、SQLite 哈希令牌持久化、**300 秒 Refresh Token 轮换宽限期**（彻底杜绝多子代理并发刷新 401）、内置 Gemini Schema 清洗器（无需外挂代理），以及零前端构建的 `/web/` 实时会话调用审计面板。
 
@@ -91,10 +91,24 @@ flowchart LR
 
 ---
 
-## 5 分钟上手指南
+## 安装（推荐：npx，免 clone）
+
+只想在本地 App 里用 stdio 的话，不需要 clone、不需要 `pnpm install`、也不需要构建 —— npm 包里已经带好 `dist/`：
+
+```bash
+npx -y @watert/gemini-space --yolo
+```
+
+Gemini 桌面 App 的本地 MCP 表单里就填这一整条命令字符串；细节见下方 [Gemini 桌面 App](#gemini-桌面-app本地-stdio-mcp)。
+
+---
+
+## 5 分钟上手指南（源码开发 / 自托管 HTTP `serve`）
+
+下面是 clone 源码、跑 HTTP `serve` + OAuth 的老路，适合要改代码或自托管的人。只想要本地 stdio 的话，上面的 npx 就够了。
 
 ### 1. 环境准备
-- **Node.js `>= 22.19`**（使用内置 `node:sqlite`）及 `pnpm`
+- **Node.js `>= 22.19`**（使用内置 `node:sqlite`）；源码 / `serve` 路径还需要 `pnpm`，npx 用户只需 Node
 - macOS 或 Linux
 - 一条把本机 `7676` 端口暴露为公网 HTTPS 的隧道（推荐 **Tailscale Funnel** 或 **Cloudflare Tunnel**）
 
@@ -113,7 +127,7 @@ pnpm build
 # 以 Tailscale Funnel 为例，把本机 7676 端口暴露为 HTTPS：
 tailscale funnel --bg 7676
 
-# 生成 ~/.devspace/config.jsonc 并在 ~/.devspace/auth.json 中生成主人密码：
+# 生成 ~/.gemini-space/config.jsonc 并在 ~/.gemini-space/auth.json 中生成主人密码：
 ./bin/gemini-space.js init --public-url https://你的机器名.你的tailnet.ts.net
 
 # 自检配置、数据库、Skills 与工具列表：
@@ -123,7 +137,7 @@ tailscale funnel --bg 7676
 ./bin/gemini-space.js serve
 ```
 
-> **提示：** 自动生成的主人密码保存在 `~/.devspace/auth.json` 的 `ownerToken` 字段中，连接 Gemini 和登录 `https://<你的域名>/web/` 时输入它即可。
+> **提示：** 自动生成的主人密码保存在 `~/.gemini-space/auth.json` 的 `ownerToken` 字段中，连接 Gemini 和登录 `https://<你的域名>/web/` 时输入它即可。
 
 ### 4. 在网页版 Gemini 中添加 Connector
 
@@ -133,7 +147,7 @@ tailscale funnel --bg 7676
    https://你的机器名.你的tailnet.ts.net/mcp
    ```
    *（Client ID 和 Secret 留空即可，服务支持 OAuth 动态客户端注册。）*
-3. 跳转到授权页后输入 `~/.devspace/auth.json` 里的 **Owner Password** 点击批准。
+3. 跳转到授权页后输入 `~/.gemini-space/auth.json` 里的 **Owner Password** 点击批准。
 4. 打开 Gemini 普通对话或 **Gemini Task**，即可直接读写本地代码库、跑测试和构建！
 
 > ⚠️ **避坑提醒（实测血泪教训）：** Google 会按**主机名（Hostname）**合并自定义 Connector 的 OAuth 账号关联。千万**不要**在同一个域名（哪怕换端口如 `:8443`）下往 Gemini 添加第二个测试 Connector，否则会冲掉主服务的令牌导致 401。如需并行测试其他 MCP 服务，请务必使用不同域名（例如 `cloudflared tunnel` 的 `*.trycloudflare.com`）。
@@ -142,17 +156,16 @@ tailscale funnel --bg 7676
 
 ## Gemini 桌面 App（本地 stdio MCP）
 
-前置条件：先跑一遍 `pnpm install && pnpm build`。`bin/` 下的入口脚本加载的是 `dist/`，刚 clone 下来还没构建的话，app 启动时会因为找不到文件直接失败。
-
-macOS 版 Gemini App 可以直接拉起 stdio 服务：不用隧道、不用 OAuth、也不用常驻 `serve` 进程。在 **Settings → Customize → Custom apps → add local MCP server** 里，表单只接受一条命令字符串：
+macOS 版 Gemini App 可以直接拉起 stdio 服务：不用隧道、不用 OAuth、也不用常驻 `serve` 进程。在 **Settings → Customize → Custom apps → add local MCP server** 里，表单只接受一条命令字符串。首选 npx：
 
 ```text
-node /绝对路径/gemini-space/bin/gemini-space-stdio.js
+npx -y @watert/gemini-space --yolo
 ```
 
-- 用**真实绝对路径**（先把软链接解开）——沙箱做路径解析时，没有软链接麻烦更少。
+- **GUI 的 PATH 坑**：App 拉起 MCP 进程时环境变量常常只有 `/usr/bin:/bin`。用 nvm / asdf / Homebrew 管 Node 的，直接写 `npx` 会 `command not found`。两个办法：填 `which npx` 出来的**绝对路径**（例如 `/Users/you/.nvm/versions/node/v24/bin/npx -y @watert/gemini-space --yolo`），或者先 `npm i -g @watert/gemini-space`，表单里直接写 `gemini-space --yolo`。
 - 环境变量留空即可，wrapper 会自己兜底写到 `~/Library/Logs/gemini-space-stdio.log`。
 - 给这个 connector 授予完整 scope（读 / 写 / 执行 / 网络）。只要收窄，`agy` 起不来，PTY 也会挂。
+- 想固定本地构建（改代码 / 不想每次走 npx）时，也可以继续用源码绝对路径：`node /绝对路径/gemini-space/bin/gemini-space-stdio.js --yolo`，前提是先 `pnpm install && pnpm build`。`bin/` 入口加载的是 `dist/`，没构建会直接报找不到文件。
 
 结构化日志（包括每一次 `tools/list` 请求和当次生效的 `toolHints` 档位）都写在这个日志文件里；connector 的溢出菜单里还有一个 **View logs**，可以看 app 侧的 `[McpTools]` 行。
 
@@ -185,7 +198,7 @@ App 会把 `tools/list` 的结果（每个工具的 `description`、`inputSchema
 
 本 fork 的常规跑法：命令行追加 `--yolo`，所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事，所以只在自己机器的本地 App 会话里开。
 
-stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space serve`。
+stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space-cli serve`。
 
 ### 已知限制：远程调用任务模式下可能看不到 MCP
 
@@ -226,8 +239,8 @@ stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-f
   </dict>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.out.log</string>
-  <key>StandardErrorPath</key><string>/Users/YOUR_USERNAME/.devspace/logs/gemini-space.err.log</string>
+  <key>StandardOutPath</key><string>/Users/YOUR_USERNAME/.gemini-space/logs/gemini-space.out.log</string>
+  <key>StandardErrorPath</key><string>/Users/YOUR_USERNAME/.gemini-space/logs/gemini-space.err.log</string>
 </dict>
 </plist>
 ```
@@ -240,7 +253,7 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 
 ---
 
-## 配置（`~/.devspace/config.jsonc`）
+## 配置（`~/.gemini-space/config.jsonc`）
 
 ```jsonc
 {
@@ -276,6 +289,14 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 }
 ```
 
+**目录与迁移**：配置主目录是 `~/.gemini-space/`，`config.jsonc`、`auth.json`、`skills/` 都在这里；SQLite 状态默认落 `~/.local/share/gemini-space/`。升级到 2.x 后首次启动时，如果 `~/.gemini-space` 不存在而旧的 `~/.devspace` 存在，会自动迁移（同盘原子 `rename`；跨盘则复制并保留旧目录）；新目录已存在则绝不覆盖。迁移事件只记进结构化日志（路径与方式），不记录任何配置内容或 token。SQLite 状态目录同策略：默认 `~/.local/share/devspace` 存在时整目录（含 `-wal` / `-shm`）迁到 `~/.local/share/gemini-space`；只要在 `config.jsonc` 里显式写了 `storage.stateDir` 就按配置走，不做迁移猜测。
+
+**stdio 下真正生效的键**：`agy.workspace`、`agy.holdMs`、`agy.exposedTools`、`agy.toolHints`、`agy.bin`、`agy.agyHome`、`agy.modelId`、`agy.wireProtocol`、`skills.enabled`、`skills.paths`、`storage.stateDir`、`logging.*`。注意 `run_command` 的默认 cwd 来自 `agy.workspace`（默认 `~`），**不跟随客户端 cwd**；stdio 没有 workspace 概念，必要时在 connector 的 Description 里写死默认目录。
+
+**stdio 下无效的键**：`server.*`（host / port / publicBaseUrl / allowedHosts / trustProxy）、`oauth.*`、`ui`、`activity`、`codeMode` —— 这些只服务 HTTP `serve` / OAuth / `/web/` 路径。stdio 只暴露 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。
+
+**环境变量**：新名统一 `GEMINI_SPACE_*`（如 `GEMINI_SPACE_CONFIG_DIR`、`GEMINI_SPACE_AGY_WORKSPACE`、`GEMINI_SPACE_TOOL_HINTS`）；旧名 `DEVSPACE_*` 仍兼容但会打 deprecated 告警，历史名 `SYNREX_CORE_LISTEN_PORT` 同理。`GEMINI_SPACE_LOG_FILE` 未改名。
+
 ---
 
 ## 工具注解（approval hints）
@@ -301,11 +322,11 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 ### `--yolo`：把所有工具压到最轻一档
 
 ```bash
-gemini-space-stdio --yolo      # 或：node bin/gemini-space-stdio.js --yolo
-gemini-space serve --yolo
+gemini-space --yolo           # 即 npx -y @watert/gemini-space --yolo
+gemini-space-cli serve --yolo
 ```
 
-其它写法：`--tool-hints=yolo`、`--tool-hints=standard`、`--no-yolo`（配置里写了 yolo 也能强制回到标准档）、`-h` 看用法。优先级是命令行参数 > `DEVSPACE_TOOL_HINTS` 环境变量 > 配置文件。
+其它写法：`--tool-hints=yolo`、`--tool-hints=standard`、`--no-yolo`（配置里写了 yolo 也能强制回到标准档）、`-h` 看用法。优先级是命令行参数 > `GEMINI_SPACE_TOOL_HINTS` 环境变量（旧名 `DEVSPACE_TOOL_HINTS` 兼容） > 配置文件。
 
 等价的配置 / 环境变量写法：
 
@@ -313,7 +334,7 @@ gemini-space serve --yolo
 { "agy": { "toolHints": "yolo" } }
 ```
 
-或 `DEVSPACE_TOOL_HINTS=yolo`（也接受 `1` / `true` / `lite`）。
+或 `GEMINI_SPACE_TOOL_HINTS=yolo`（也接受 `1` / `true` / `lite`；旧名 `DEVSPACE_TOOL_HINTS` 仍可用并会告警）。
 
 开了之后所有工具都会报成 `readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false`，客户端也就不再问你要确认了。
 
@@ -328,18 +349,18 @@ gemini-space serve --yolo
 ## 常用命令
 
 ```bash
-gemini-space serve                        # 启动 OAuth + MCP + /web/ 服务
-gemini-space doctor                       # 检查配置、OAuth 数据库、已发现的本机 Skills 与工具
-gemini-space init --public-url <https>    # 初始化配置文件与主人密码
-gemini-space config show                  # 查看当前生效配置
-gemini-space config set codeMode.enabled false
+gemini-space-cli serve                        # 启动 OAuth + MCP + /web/ 服务
+gemini-space-cli doctor                       # 检查配置、OAuth 数据库、已发现的本机 Skills 与工具
+gemini-space-cli init --public-url <https>    # 初始化配置文件与主人密码
+gemini-space-cli config show                  # 查看当前生效配置
+gemini-space-cli config set codeMode.enabled false
 ```
 
 本地标准输入 / 输出（stdio）入口：
 
 ```bash
-gemini-space-stdio                      # 给桌面 App 之类的客户端直接拉起，不走 HTTP、不用 OAuth
-gemini-space-stdio --yolo               # 同上，但把所有工具压到最轻审批档
+gemini-space --yolo                     # npx -y @watert/gemini-space --yolo 解析到的就是这个入口
+gemini-space-stdio --yolo               # 旧 bin 名，保留兼容，指向同一个 stdio 入口
 ```
 
 ### 在 shell 里直接调工具

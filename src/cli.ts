@@ -45,7 +45,7 @@ async function main(argv: string[]): Promise<void> {
       // serve 与 stdio 共用同一套 hint 开关; 不认识的参数不静默吞掉
       const hintArgs = parseToolHintArgs(args);
       for (const detail of hintArgs.errors) console.error(`warn: ${detail}`);
-      if (hintArgs.hints) process.env.DEVSPACE_TOOL_HINTS = hintArgs.hints;
+      if (hintArgs.hints) process.env.GEMINI_SPACE_TOOL_HINTS = hintArgs.hints;
       await runServe();
       return;
     }
@@ -78,7 +78,7 @@ function normalizeCommand(raw: string | undefined): Command {
 async function runServe(): Promise<void> {
   const { app, config, close } = await createServer();
   const httpServer = app.listen(config.listenPort, config.host, () => {
-    console.log(`devspace agy-bridge listening on http://${config.host}:${config.listenPort}/mcp`);
+    console.log(`gemini-space agy-bridge listening on http://${config.host}:${config.listenPort}/mcp`);
     console.log(`public base url: ${config.publicBaseUrl}`);
     console.log(`agy binary: ${config.agy.bin}`);
     console.log(`agy workspace: ${config.agy.workspace}`);
@@ -92,7 +92,7 @@ async function runServe(): Promise<void> {
     void shutdownHttpServer(httpServer, close)
       .then(() => process.exit(0))
       .catch((error) => {
-        console.error("devspace shutdown failed", error);
+        console.error("gemini-space shutdown failed", error);
         process.exit(1);
       });
   };
@@ -198,20 +198,20 @@ function runConfigCommand(args: string[]): void {
     console.log(`Updated ${updatedPath}`);
     return;
   }
-  throw new Error("Usage: devspace config [show | set <dot.path> <json-or-string>]");
+  throw new Error("Usage: gemini-space-cli config [show | set <dot.path> <json-or-string>]");
 }
 
 function printHelp(): void {
   console.log(
     [
-      "devspace — Gemini Web AGY MCP Bridge",
+      "gemini-space-cli — Gemini Web AGY MCP Bridge",
       "",
       "Commands:",
-      "  devspace serve [--yolo]        Start the OAuth + AGY MCP bridge server",
-      "  devspace doctor             Verify config, OAuth SQLite state, and live agy bridge tools",
-      "  devspace init [--public-url <url>]  Initialize config.jsonc and owner password",
-      "  devspace config [show | set <key> <value>]",
-      "  devspace version",
+      "  gemini-space-cli serve [--yolo]        Start the OAuth + AGY MCP bridge server",
+      "  gemini-space-cli doctor             Verify config, OAuth SQLite state, and live agy bridge tools",
+      "  gemini-space-cli init [--public-url <url>]  Initialize config.jsonc and owner password",
+      "  gemini-space-cli config [show | set <key> <value>]",
+      "  gemini-space-cli version",
     ].join("\n"),
   );
 }

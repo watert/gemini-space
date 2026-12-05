@@ -316,7 +316,7 @@ async function isMainModule(): Promise<boolean> {
 if (await isMainModule()) {
   const { app, config, close } = await createServer();
   const httpServer = app.listen(config.listenPort, config.host, () => {
-    console.log(`devspace agy-bridge listening on http://${config.host}:${config.listenPort}/mcp`);
+    console.log(`gemini-space agy-bridge listening on http://${config.host}:${config.listenPort}/mcp`);
     console.log(`public base url: ${config.publicBaseUrl}`);
     if (config.ui.enabled) {
       console.log(`activity web ui: ${config.publicBaseUrl}${WORKSPACE_WEB_PATH}/`);
@@ -334,7 +334,7 @@ if (await isMainModule()) {
     void shutdownHttpServer(httpServer, close)
       .then(() => process.exit(0))
       .catch((error) => {
-        console.error("devspace shutdown failed", error);
+        console.error("gemini-space shutdown failed", error);
         process.exit(1);
       });
   };

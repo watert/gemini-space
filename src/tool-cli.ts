@@ -130,7 +130,7 @@ async function main(): Promise<void> {
   for (const [key, value] of Object.entries(process.env)) {
     if (typeof value === "string") env[key] = value;
   }
-  if (opts.workspace) env.DEVSPACE_AGY_WORKSPACE = opts.workspace;
+  if (opts.workspace) env.GEMINI_SPACE_AGY_WORKSPACE = opts.workspace;
 
   const transport = new StdioClientTransport({
     command: process.execPath,

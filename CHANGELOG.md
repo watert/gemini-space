@@ -5,6 +5,25 @@ All notable changes to this project are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.0.0]
+
+### Breaking
+
+- **Package renamed to `@watert/gemini-space`** (unscoped `gemini-space` on npm is an unrelated package). `npx -y @watert/gemini-space --yolo` now launches the stdio server directly.
+- **`bin` layout changed** — `gemini-space` now points at the stdio entry (`bin/gemini-space-stdio.js`); the HTTP CLI (`serve` / `init` / `doctor` / `config` / `version`) moved to `gemini-space-cli`. The legacy `devspace` bin is removed. `gemini-space-stdio` and `gemini-space-call` stay for older configs.
+- **Config directory moved from `~/.devspace` to `~/.gemini-space`** (`config.jsonc`, `auth.json`, `skills/`), and `storage.stateDir` defaults to `~/.local/share/gemini-space`. On first launch the old directory is migrated automatically: atomic `rename` on the same disk, copy-and-keep-legacy across disks, and never overwriting an existing new directory. The default SQLite state directory (`~/.local/share/devspace` → `~/.local/share/gemini-space`) is migrated the same way, whole directory including `-wal` / `-shm`; an explicitly configured `storage.stateDir` is never touched.
+- **Env names moved from `DEVSPACE_*` to `GEMINI_SPACE_*`** (including `DEVSPACE_CONFIG_DIR` → `GEMINI_SPACE_CONFIG_DIR`). Old names still work but log a deprecation warning; `SYNREX_CORE_LISTEN_PORT` is treated the same way. `GEMINI_SPACE_LOG_FILE` is unchanged.
+
+### Added
+
+- **`prepack` / `prepare` build hooks** so a tarball from a clean clone always contains `dist/` (previously `files` listed `dist` while `.gitignore` ignored it, producing a broken package).
+
+### Changed
+
+- **Docs** now lead with `npx -y @watert/gemini-space --yolo` and call out the desktop app's PATH trap; the source `pnpm install && pnpm build` flow moved down into the source-development section.
+- **Configuration docs** list the keys that actually apply over stdio, note that `run_command` uses `agy.workspace` instead of the client cwd, and mark `server.*` / `oauth.*` / `ui` / `activity` / `codeMode` as HTTP-only.
+- **Dropped `@clack/prompts`** from dependencies (zero references in `src/`).
+
 ## [1.2.0]
 
 ### Added
