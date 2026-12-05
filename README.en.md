@@ -156,6 +156,33 @@ node /absolute/path/to/gemini-space/bin/gemini-space-stdio.js
 
 Structured logs (including every `tools/list` request and its `toolHints` mode) land in that log file; the connector's overflow menu also has **View logs** for the app-side `[McpTools]` lines.
 
+### The Description field: hand the model your default-directory rules
+
+The **Description** field is not a human-facing note — it ships with the connector as instructions for the model. The app's bundled connectors (Git / Obsidian / Apple Calendar …) use exactly this slot to hard-code rules like "all Git operations MUST go through `client:execute_mcp`", wrapped in `<critical_rule>`.
+
+Over stdio there is no workspace concept and cwd is arbitrary (the directory the app spawns the server in has nothing to do with what you are talking about), so "where do I work when the user doesn't name a directory" has to live here — otherwise the model guesses every turn. A template that works:
+
+```text
+<critical_rule>
+- Default workspace: ~/docs. If the user does not name a directory, read and write under ~/docs.
+- Always use absolute paths (expand ~ yourself). There is no workspace root here; cwd means nothing.
+- Before touching a repo or directory, call `user_rules` with its absolute path to load the AGENTS.md / CLAUDE.md / SKILL.md conventions that apply there.
+- Use these tools (read_file / write_file / edit_file / run_command / manage_task) for local file and shell work instead of any other connector.
+</critical_rule>
+```
+
+- **This is a soft nudge for the model, not a permission boundary.** The stdio entry point has no directory allow-list flag (only `--yolo` / `--no-yolo` / `--tool-hints=` / `-h`); the only hard limit is the scope granted on the app side — which, as noted above, you want wide open.
+- **Editing this description also needs an app restart plus a fresh session**, same as changing code. See the next section.
+
+### Making changes stick: touch the tool surface and you must restart the app and open a new session
+
+The app caches the result of `tools/list` (each tool's `description`, `inputSchema`, annotations) in its own store — specifically the `ZSUPPORTEDOPERATIONSDATA` column of `~/Library/Application Support/com.google.GeminiMacOS/Data/custom-local-mcp-servers.store` — instead of re-asking the server every turn. Therefore:
+
+1. After changing the **tool list, tool descriptions, `inputSchema`, or `--help` text**: `pnpm build`, then **quit the Gemini app completely (⌘Q, not just closing the window) → reopen it → start a new session**.
+2. If the tool surface is still stale after the restart: go back to Settings, **delete and re-add the connector** (the cache hangs off that record), then open a new session.
+3. Changes that don't touch the tool surface — README, logging, comments — need no restart.
+4. Unsure whether the server was re-spawned at all: check `~/Library/Logs/gemini-space-stdio.log`; every `tools/list` request is logged with the `toolHints` mode in effect.
+
 How this fork is normally run: append `--yolo` and every tool collapses to the lightest approval hint (silent auto-approval) instead of the accurate per-tool defaults. Read [`--yolo`](#--yolo--collapse-every-tool-to-the-lightest-hint) under [Tool Annotations](#tool-annotations-approval-hints) first — it trades safety for friction, so keep it to a machine you own in a local app session.
 
 The stdio tool surface is the 5 `agy` tools, `user_rules`, and the 5 agy-fast batch tools. Code Mode (`execute` / `poll_execution` / `cancel_execution`) is **not** exposed over stdio — run `gemini-space serve` if you need it.

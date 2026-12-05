@@ -156,6 +156,33 @@ node /绝对路径/gemini-space/bin/gemini-space-stdio.js
 
 结构化日志（包括每一次 `tools/list` 请求和当次生效的 `toolHints` 档位）都写在这个日志文件里；connector 的溢出菜单里还有一个 **View logs**，可以看 app 侧的 `[McpTools]` 行。
 
+### 描述字段：把「默认目录」这类约定直接写给模型
+
+表单里的 **Description** 不是给人看的备注，而是随 connector 一起交给模型的说明——App 自带的 Git / Obsidian / Apple Calendar 等 connector 就是在这里用 `<critical_rule>` 写死「Git 操作必须走 `client:execute_mcp`」这类强规则。
+
+stdio 模式没有 workspace 概念，cwd 也不固定（服务端被 App 拉起时的目录跟你在聊什么无关），所以「用户没点名目录时默认在哪干」必须写在这里，否则模型每轮都在猜。一个够用的模板：
+
+```text
+<critical_rule>
+- Default workspace: ~/docs. If the user does not name a directory, read and write under ~/docs.
+- Always use absolute paths (expand ~ yourself). There is no workspace root here; cwd means nothing.
+- Before touching a repo or directory, call `user_rules` with its absolute path to load the AGENTS.md / CLAUDE.md / SKILL.md conventions that apply there.
+- Use these tools (read_file / write_file / edit_file / run_command / manage_task) for local file and shell work instead of any other connector.
+</critical_rule>
+```
+
+- **这只是给模型的软约束，不产生任何权限限制。** stdio 入口没有目录白名单参数（只有 `--yolo` / `--no-yolo` / `--tool-hints=` / `-h`），真正的硬边界只有 App 侧授予的 scope——而上面刚说过要全开。
+- **改这段描述同样要重启 App + 开新会话**，跟改代码一个待遇，见下一节。
+
+### 改动生效：动了工具面就得重启 App 并开新会话
+
+App 会把 `tools/list` 的结果（每个工具的 `description`、`inputSchema`、注解）缓存在自己的存储里——就在 `~/Library/Application Support/com.google.GeminiMacOS/Data/custom-local-mcp-servers.store` 的 `ZSUPPORTEDOPERATIONSDATA` 字段中——而不是每轮重新问服务端。所以：
+
+1. 改了**工具列表、工具描述、`inputSchema`、`--help` 文案**：`pnpm build` 之后 **完全退出 Gemini App（⌘Q，不是关窗口）→ 重新打开 → 开一个新会话**。
+2. 重启后工具面还是旧的：回 Settings 把这个 connector **删掉重加**（缓存就挂在那条记录上），再开新会话。
+3. 只改 README、日志、注释这类与工具面无关的内容，不需要重启。
+4. 拿不准服务端有没有被重新拉起：看 `~/Library/Logs/gemini-space-stdio.log`，每次 `tools/list` 都会记一行并带上当次的 `toolHints` 档位。
+
 本 fork 的常规跑法：命令行追加 `--yolo`，所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事，所以只在自己机器的本地 App 会话里开。
 
 stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space serve`。
