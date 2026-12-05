@@ -208,7 +208,7 @@ function normalizeAllowedHosts(hosts: string[]): string[] {
 function parseRequiredSecret(value: string | undefined): string {
   const secret = value?.trim();
   if (!secret) {
-    throw new Error("OAuth owner token is required. Run: gemini-space-cli init");
+    throw new Error("OAuth owner token is required. Run: gemini-space init");
   }
   if (secret.length < 16) {
     throw new Error("OAuth owner token must be at least 16 characters long.");

@@ -16,8 +16,7 @@
     "access": "public"
   },
   "bin": {
-    "gemini-space": "bin/gemini-space-stdio.js",
-    "gemini-space-cli": "bin/gemini-space.js",
+    "gemini-space": "bin/gemini-space.js",
     "gemini-space-stdio": "bin/gemini-space-stdio.js",
     "gemini-space-call": "bin/gemini-space-call.js"
   },

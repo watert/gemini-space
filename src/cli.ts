@@ -21,6 +21,7 @@ import { DEVSPACE_VERSION } from "./version.js";
 
 type Command =
   | "serve"
+  | "stdio"
   | "init"
   | "doctor"
   | "config"
@@ -41,6 +42,13 @@ async function main(argv: string[]): Promise<void> {
   const command = normalizeCommand(rawCommand);
 
   switch (command) {
+    case "stdio": {
+      // 复用 bin/gemini-space-stdio.js wrapper: stdout 改道与日志兜底都在那里, 不重复实现。
+      // 先摘掉子命令本身, 让 stdio-main 只看到自己的参数 (--yolo / --tool-hints= / -h)。
+      process.argv.splice(2, 1);
+      await import(new URL("../bin/gemini-space-stdio.js", import.meta.url).href);
+      return;
+    }
     case "serve": {
       // serve 与 stdio 共用同一套 hint 开关; 不认识的参数不静默吞掉
       const hintArgs = parseToolHintArgs(args);
@@ -68,6 +76,7 @@ async function main(argv: string[]): Promise<void> {
 }
 
 function normalizeCommand(raw: string | undefined): Command {
+  if (raw === "stdio") return "stdio";
   if (!raw || raw === "serve" || raw === "start") return "serve";
   if (raw === "init" || raw === "doctor" || raw === "config") return raw;
   if (raw === "help" || raw === "--help" || raw === "-h") return "help";
@@ -198,20 +207,21 @@ function runConfigCommand(args: string[]): void {
     console.log(`Updated ${updatedPath}`);
     return;
   }
-  throw new Error("Usage: gemini-space-cli config [show | set <dot.path> <json-or-string>]");
+  throw new Error("Usage: gemini-space config [show | set <dot.path> <json-or-string>]");
 }
 
 function printHelp(): void {
   console.log(
     [
-      "gemini-space-cli — Gemini Web AGY MCP Bridge",
+      "gemini-space — Gemini Web AGY MCP Bridge",
       "",
       "Commands:",
-      "  gemini-space-cli serve [--yolo]        Start the OAuth + AGY MCP bridge server",
-      "  gemini-space-cli doctor             Verify config, OAuth SQLite state, and live agy bridge tools",
-      "  gemini-space-cli init [--public-url <url>]  Initialize config.jsonc and owner password",
-      "  gemini-space-cli config [show | set <key> <value>]",
-      "  gemini-space-cli version",
+      "  gemini-space stdio [--yolo]         Start the local stdio MCP server (no OAuth, no tunnel)",
+      "  gemini-space serve [--yolo]        Start the OAuth + AGY MCP bridge server",
+      "  gemini-space doctor             Verify config, OAuth SQLite state, and live agy bridge tools",
+      "  gemini-space init [--public-url <url>]  Initialize config.jsonc and owner password",
+      "  gemini-space config [show | set <key> <value>]",
+      "  gemini-space version",
     ].join("\n"),
   );
 }

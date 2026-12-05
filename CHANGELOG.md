@@ -9,8 +9,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Breaking
 
-- **Package renamed to `@watert/gemini-space`** (unscoped `gemini-space` on npm is an unrelated package). `npx -y @watert/gemini-space --yolo` now launches the stdio server directly.
-- **`bin` layout changed** — `gemini-space` now points at the stdio entry (`bin/gemini-space-stdio.js`); the HTTP CLI (`serve` / `init` / `doctor` / `config` / `version`) moved to `gemini-space-cli`. The legacy `devspace` bin is removed. `gemini-space-stdio` and `gemini-space-call` stay for older configs.
+- **Package renamed to `@watert/gemini-space`** (unscoped `gemini-space` on npm is an unrelated package). `npx -y @watert/gemini-space stdio --yolo` starts the local stdio server.
+- **`stdio` is now an explicit subcommand** — `gemini-space` stays the CLI (no arguments = `serve`, so every existing invocation keeps working) and gains `gemini-space stdio [--yolo]`. The standalone `gemini-space-stdio` / `gemini-space-call` bins are unchanged; the legacy `devspace` bin is removed. `bin/gemini-space-stdio.js` now also redirects `console.info` / `console.debug` to stderr and loads its entry through a dynamic import, so no module can print to stdout before the redirect is installed.
 - **Config directory moved from `~/.devspace` to `~/.gemini-space`** (`config.jsonc`, `auth.json`, `skills/`), and `storage.stateDir` defaults to `~/.local/share/gemini-space`. On first launch the old directory is migrated automatically: atomic `rename` on the same disk, copy-and-keep-legacy across disks, and never overwriting an existing new directory. The default SQLite state directory (`~/.local/share/devspace` → `~/.local/share/gemini-space`) is migrated the same way, whole directory including `-wal` / `-shm`; an explicitly configured `storage.stateDir` is never touched.
 - **Env names moved from `DEVSPACE_*` to `GEMINI_SPACE_*`** (including `DEVSPACE_CONFIG_DIR` → `GEMINI_SPACE_CONFIG_DIR`). Old names still work but log a deprecation warning; `SYNREX_CORE_LISTEN_PORT` is treated the same way. `GEMINI_SPACE_LOG_FILE` is unchanged.
 

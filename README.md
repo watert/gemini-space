@@ -96,10 +96,12 @@ flowchart LR
 只想在本地 App 里用 stdio 的话，不需要 clone、不需要 `pnpm install`、也不需要构建 —— npm 包里已经带好 `dist/`：
 
 ```bash
-npx -y @watert/gemini-space --yolo
+npx -y @watert/gemini-space stdio --yolo
 ```
 
 Gemini 桌面 App 的本地 MCP 表单里就填这一整条命令字符串；细节见下方 [Gemini 桌面 App](#gemini-桌面-app本地-stdio-mcp)。
+
+`gemini-space` 这个 bin 默认仍是 CLI（无参数 = `serve`，老调用方式全部照旧），所以 stdio 必须显式写出 `stdio` 子命令——或者直接用等价的独立 bin `gemini-space-stdio`。漏写 `stdio` 会去跑 HTTP `serve`，它缺 owner token 会直接报错退出，不会悄悄起服务。
 
 ---
 
@@ -159,10 +161,10 @@ tailscale funnel --bg 7676
 macOS 版 Gemini App 可以直接拉起 stdio 服务：不用隧道、不用 OAuth、也不用常驻 `serve` 进程。在 **Settings → Customize → Custom apps → add local MCP server** 里，表单只接受一条命令字符串。首选 npx：
 
 ```text
-npx -y @watert/gemini-space --yolo
+npx -y @watert/gemini-space stdio --yolo
 ```
 
-- **GUI 的 PATH 坑**：App 拉起 MCP 进程时环境变量常常只有 `/usr/bin:/bin`。用 nvm / asdf / Homebrew 管 Node 的，直接写 `npx` 会 `command not found`。两个办法：填 `which npx` 出来的**绝对路径**（例如 `/Users/you/.nvm/versions/node/v24/bin/npx -y @watert/gemini-space --yolo`），或者先 `npm i -g @watert/gemini-space`，表单里直接写 `gemini-space --yolo`。
+- **GUI 的 PATH 坑**：App 拉起 MCP 进程时环境变量常常只有 `/usr/bin:/bin`。用 nvm / asdf / Homebrew 管 Node 的，直接写 `npx` 会 `command not found`。两个办法：填 `which npx` 出来的**绝对路径**（例如 `/Users/you/.nvm/versions/node/v24/bin/npx -y @watert/gemini-space stdio --yolo`），或者先 `npm i -g @watert/gemini-space`，表单里直接写 `gemini-space stdio --yolo`。
 - 环境变量留空即可，wrapper 会自己兜底写到 `~/Library/Logs/gemini-space-stdio.log`。
 - 给这个 connector 授予完整 scope（读 / 写 / 执行 / 网络）。只要收窄，`agy` 起不来，PTY 也会挂。
 - 想固定本地构建（改代码 / 不想每次走 npx）时，也可以继续用源码绝对路径：`node /绝对路径/gemini-space/bin/gemini-space-stdio.js --yolo`，前提是先 `pnpm install && pnpm build`。`bin/` 入口加载的是 `dist/`，没构建会直接报找不到文件。
@@ -198,7 +200,7 @@ App 会把 `tools/list` 的结果（每个工具的 `description`、`inputSchema
 
 本 fork 的常规跑法：命令行追加 `--yolo`，所有工具压到最轻的审批档（静默自动批准），不再按工具给准确的风险提示。先读 [工具注解](#工具注解approval-hints) 里的 [`--yolo`](#--yolo把所有工具压到最轻一档) 一节——它是拿安全换省事，所以只在自己机器的本地 App 会话里开。
 
-stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space-cli serve`。
+stdio 侧暴露的工具面是 5 个 `agy` 工具、`user_rules` 与 5 个 agy-fast 批量工具。Code Mode（`execute` / `poll_execution` / `cancel_execution`）**不**在 stdio 上提供，需要它请用 `gemini-space serve`。
 
 ### 已知限制：远程调用任务模式下可能看不到 MCP
 
@@ -322,8 +324,8 @@ launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.gemini-space.server.
 ### `--yolo`：把所有工具压到最轻一档
 
 ```bash
-gemini-space --yolo           # 即 npx -y @watert/gemini-space --yolo
-gemini-space-cli serve --yolo
+gemini-space stdio --yolo           # 即 npx -y @watert/gemini-space stdio --yolo
+gemini-space serve --yolo
 ```
 
 其它写法：`--tool-hints=yolo`、`--tool-hints=standard`、`--no-yolo`（配置里写了 yolo 也能强制回到标准档）、`-h` 看用法。优先级是命令行参数 > `GEMINI_SPACE_TOOL_HINTS` 环境变量（旧名 `DEVSPACE_TOOL_HINTS` 兼容） > 配置文件。
@@ -349,18 +351,18 @@ gemini-space-cli serve --yolo
 ## 常用命令
 
 ```bash
-gemini-space-cli serve                        # 启动 OAuth + MCP + /web/ 服务
-gemini-space-cli doctor                       # 检查配置、OAuth 数据库、已发现的本机 Skills 与工具
-gemini-space-cli init --public-url <https>    # 初始化配置文件与主人密码
-gemini-space-cli config show                  # 查看当前生效配置
-gemini-space-cli config set codeMode.enabled false
+gemini-space serve                        # 启动 OAuth + MCP + /web/ 服务
+gemini-space doctor                       # 检查配置、OAuth 数据库、已发现的本机 Skills 与工具
+gemini-space init --public-url <https>    # 初始化配置文件与主人密码
+gemini-space config show                  # 查看当前生效配置
+gemini-space config set codeMode.enabled false
 ```
 
 本地标准输入 / 输出（stdio）入口：
 
 ```bash
-gemini-space --yolo                     # npx -y @watert/gemini-space --yolo 解析到的就是这个入口
-gemini-space-stdio --yolo               # 旧 bin 名，保留兼容，指向同一个 stdio 入口
+gemini-space stdio --yolo               # npx -y @watert/gemini-space stdio --yolo 解析到的就是这个入口
+gemini-space-stdio --yolo               # 等价的独立 bin，App 表单里用绝对路径直连时用它
 ```
 
 ### 在 shell 里直接调工具
