@@ -69,14 +69,14 @@
 
 ```mermaid
 flowchart LR
-  subgraph Gemini Web / Gemini Task
+  subgraph WEB["Gemini Web / Gemini Task"]
     SA1["主 Agent / 子代理 A\n(Mcp-Session-Id: S1)"]
     SA2["子代理 B\n(Mcp-Session-Id: S2)"]
   end
 
   Tunnel["HTTPS 隧道\n(Tailscale Funnel / Cloudflare)"]
 
-  subgraph Gemini Space（本机 Mac / Linux）
+  subgraph GS["Gemini Space（本机 Mac / Linux）"]
     Auth["OAuth 2.1 + 300s Refresh 宽限\n+ Gemini Schema 清洗器"]
     Router["软会话路由\n(S1 / S2 独立队列)"]
     Engine["确定性 AGY 引擎\n(80x24 PTY · 12s Hold · 多模态文件)"]

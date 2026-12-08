@@ -69,14 +69,14 @@ Most local coding MCP servers (`Desktop Commander`, `DevSpace`, `Filesystem MCP`
 
 ```mermaid
 flowchart LR
-  subgraph Gemini Web / Gemini Task
+  subgraph WEB["Gemini Web / Gemini Task"]
     SA1["Main Agent / Subagent A\n(Mcp-Session-Id: S1)"]
     SA2["Subagent B\n(Mcp-Session-Id: S2)"]
   end
 
   Tunnel["HTTPS Tunnel\n(Tailscale Funnel / Cloudflare)"]
 
-  subgraph Gemini Space (Local Mac / Linux)
+  subgraph GS["Gemini Space (Local Mac / Linux)"]
     Auth["OAuth 2.1 + 300s Refresh Grace\n+ Gemini Schema Sanitizer"]
     Router["Soft Session Router\n(S1 / S2 Isolated Queues)"]
     Engine["Deterministic AGY Engine\n(80x24 PTY · 12s Hold · Multimodal FS)"]
